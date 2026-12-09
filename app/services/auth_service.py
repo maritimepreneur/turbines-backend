@@ -19,7 +19,7 @@ class AuthService(BaseService):
             email = data.get('email')
             password = data.get('password')
             confirm_password = data.get('confirm_password')
-            role_name = data.get('role', 'USER').upper()
+            role_name = (data.get('role') or 'USER').upper()
 
             if not all([username, email, password, confirm_password]):
                 return response(400, "All fields (Username, Email, Password, Confirm Password) are required")
@@ -178,6 +178,7 @@ class AuthService(BaseService):
             return user
             
         except SQLAlchemyError as e:
+            self.db.rollback()
             print(f"Database error during authentication: {str(e)}")
             return None
     

@@ -1,9 +1,20 @@
+from flask import request
 from flask_restx import Namespace, Resource
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.database import db
 from app.services.purchase_order_service import PurchaseOrderService
 from app.schemas.purchase_order_schema import PurchaseOrderSchema
 from app.utils import role_required
+
+
+def _extract_po_payload(namespace_payload):
+    if namespace_payload:
+        return dict(namespace_payload)
+    data = dict(request.form)
+    uploaded_file = request.files.get("attachments")
+    if uploaded_file and uploaded_file.filename:
+        data["attachments"] = uploaded_file.filename
+    return data
 
 purchase_order_ns = Namespace("purchase-orders", description="Purchase Order Management")
 service = PurchaseOrderService(db.session)
@@ -40,9 +51,9 @@ class PurchaseOrderCreate(Resource):
     @purchase_order_ns.marshal_with(purchase_response_schema)
     def post(self):
         """ Create a new purchase order """
-        current_user_id = get_jwt_identity()  # ← ambil di sini
-        data = dict(purchase_order_ns.payload)  # convert ke dict dulu
-        data["created_by"] = current_user_id   # ← inject ke data
+        current_user_id = get_jwt_identity()
+        data = _extract_po_payload(purchase_order_ns.payload)
+        data["created_by"] = current_user_id
         return service.create_purchase(data)
 
 @purchase_order_ns.route("/<int:id>")
@@ -71,4 +82,5 @@ class PurchaseOrderUpdate(Resource):
     @purchase_order_ns.marshal_with(purchase_response_schema)
     def put(self, id):
         """ Update purchase order detail """
-        return service.update_purchase(id, purchase_order_ns.payload)
+        data = _extract_po_payload(purchase_order_ns.payload)
+        return service.update_purchase(id, data)

@@ -22,9 +22,16 @@ def get_database_uri():
 
 
 class Config:
+    # Flask / Error propagation (ensures Flask-RESTX delegates JWT errors to Flask-JWT-Extended)
+    PROPAGATE_EXCEPTIONS = True
+
     # Database
     SQLALCHEMY_DATABASE_URI = get_database_uri()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        "pool_pre_ping": True,
+        "pool_recycle": 300,
+    }
 
     # Security
     SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-change-in-production")

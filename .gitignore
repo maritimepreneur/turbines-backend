@@ -17,8 +17,7 @@ sdist/
 var/
 wheels/
 *.egg-info/
-.installed.cfg
-*.egg
+.installed.cf
 
 # Virtual Environment
 venv/

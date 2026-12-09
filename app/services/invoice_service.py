@@ -81,8 +81,8 @@ class InvoiceService(BaseService):
         vat = total_amount * VAT_PERCENT / 100
         pph = total_amount * PPH_PERCENT / 100
 
-        overheads = float(data.get("overheads", 0))
-        discount = float(data.get("discount", 0))
+        overheads = float(data.get("overheads") or 0)
+        discount = float(data.get("discount") or 0)
 
         grand_total = total_amount + vat + overheads - discount - pph
 
@@ -94,12 +94,17 @@ class InvoiceService(BaseService):
             "grand_total": grand_total
         }
 
+    def _parse_date(self, value, field_name: str):
+        if isinstance(value, date) and not isinstance(value, datetime):
+            return value
+        if not value or not isinstance(value, str):
+            raise ValueError(f"{field_name} is required (YYYY-MM-DD)")
+        try:
+            return datetime.strptime(value.strip(), "%Y-%m-%d").date()
+        except ValueError:
+            raise ValueError(f"Invalid {field_name} format. Use YYYY-MM-DD")
+
     def create_invoice(self, data):
-
-        error = self.validate_fk(data)
-        if error:
-            return error
-
         try:
             user_id = self.get_user_id_login()
             if not user_id:
@@ -110,9 +115,22 @@ class InvoiceService(BaseService):
             if not po_id:
                 return response(400, "Purchase Order is required")
 
+            try:
+                po_id = int(po_id)
+            except (ValueError, TypeError):
+                return response(400, "Invalid purchase_order_id")
+
             po = self.db.get(Purchase_Order, po_id)
             if not po:
                 return response(404, "Purchase Order not found")
+
+            existing_invoice = (
+                self.db.query(Invoice)
+                .filter(Invoice.purchase_order_id == po_id)
+                .first()
+            )
+            if existing_invoice:
+                return response(400, "Invoice for this Purchase Order already exists")
 
             if not po.quotation:
                 return response(400, "PO has no quotation")
@@ -121,28 +139,45 @@ class InvoiceService(BaseService):
             if not items:
                 return response(400, "PO has no items")
 
-            # GENERATE NUMBER
             try:
-                data["number"] = generate_invoice_number(self.db, items)
+                period = self._parse_date(data.get("period"), "period")
+                due_date = self._parse_date(data.get("due_date"), "due_date")
             except ValueError as e:
                 return response(400, str(e))
+
+            # GENERATE NUMBER
+            try:
+                invoice_number = generate_invoice_number(self.db, items)
+            except ValueError as e:
+                return response(400, str(e))
+
+            overheads = float(data.get("overheads") or 0)
+            discount = float(data.get("discount") or 0)
 
             # CALCULATE
             calc = self.calculate_invoice_amount(
                 items,
-                data,
+                {"overheads": overheads, "discount": discount},
                 po.quotation
             )
 
-            # MERGE DATA
-            data.update({
+            invoice_payload = {
+                "number": invoice_number,
+                "period": period,
+                "due_date": due_date,
+                "notes": data.get("notes") or None,
+                "overheads": overheads,
+                "discount": discount,
+                "payment_details": data.get("payment_details") or "",
+                "agreement_letter": data.get("agreement_letter") or "",
                 "contact_id": po.contact_id,
                 "partner_id": po.partner_id,
-                **calc
-            })
+                "purchase_order_id": po_id,
+                **calc,
+            }
 
             # CREATE INVOICE
-            invoice = Invoice(**data)
+            invoice = Invoice(**invoice_payload)
             invoice.created_by = user_id
             invoice.updated_by = user_id
 
@@ -200,10 +235,6 @@ class InvoiceService(BaseService):
         if not invoice:
             return response(404, "Invoice not found")
 
-        validation = self.validate_fk(updated_data)
-        if validation:
-            return validation
-
         # BLOCK ITEM EDIT
         if "items" in updated_data:
             return response(400, "Items cannot be modified for invoice")
@@ -211,9 +242,20 @@ class InvoiceService(BaseService):
         user_id = self.get_user_id_login()
 
         try:
-            # UPDATE FIELD BIASA
-            for key, value in updated_data.items():
-                setattr(invoice, key, value)
+            if "period" in updated_data and updated_data["period"]:
+                invoice.period = self._parse_date(updated_data["period"], "period")
+            if "due_date" in updated_data and updated_data["due_date"]:
+                invoice.due_date = self._parse_date(updated_data["due_date"], "due_date")
+            if "notes" in updated_data:
+                invoice.notes = updated_data["notes"]
+            if "overheads" in updated_data:
+                invoice.overheads = float(updated_data["overheads"] or 0)
+            if "discount" in updated_data:
+                invoice.discount = float(updated_data["discount"] or 0)
+            if "payment_details" in updated_data:
+                invoice.payment_details = updated_data["payment_details"] or ""
+            if "agreement_letter" in updated_data:
+                invoice.agreement_letter = updated_data["agreement_letter"] or ""
 
             invoice.updated_by = user_id
 

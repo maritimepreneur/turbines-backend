@@ -17,7 +17,7 @@ document_filter_response = DocumentSchema.filter_response_schema(document_ns)
 class DocumentList(Resource):
 
     @jwt_required()
-    @role_required("ADMIN", "HR", "BISDEV")
+    @role_required("ADMIN", "HR", "BIZDEV", "FINANCE", "OPERATION")
     @document_ns.doc(security="Bearer Auth")
     @document_ns.response(200, "Success Retrieve All Data", document_list_response)
     def get(self):
@@ -25,7 +25,7 @@ class DocumentList(Resource):
         return document_svc.get_all_documents()
 
     @jwt_required()
-    @role_required("ADMIN", "HR", "BISDEV")
+    @role_required("ADMIN", "HR", "BIZDEV", "FINANCE", "OPERATION")
     @document_ns.doc(security="Bearer Auth")
     @document_ns.expect(document_filter_schema)
     @document_ns.response(200, "Success Filter Data", document_filter_response)
@@ -37,7 +37,7 @@ class DocumentList(Resource):
 class DocumentCreate(Resource):
 
     @jwt_required()
-    @role_required("ADMIN", "BISDEV")
+    @role_required("ADMIN", "HR", "BIZDEV", "FINANCE", "OPERATION")
     @document_ns.doc(security="Bearer Auth")
     @document_ns.expect(document_post_schema)
     @document_ns.marshal_with(document_response_schema)
@@ -49,7 +49,7 @@ class DocumentCreate(Resource):
 class DocumentDetail(Resource):
 
     @jwt_required()
-    @role_required("ADMIN", "HR", "BISDEV")
+    @role_required("ADMIN", "HR", "BIZDEV", "FINANCE", "OPERATION")
     @document_ns.doc(security="Bearer Auth")
     @document_ns.response(200, "Success", document_response_schema)
     def get(self, id):
@@ -57,7 +57,7 @@ class DocumentDetail(Resource):
         return document_svc.get_document_by_id(id)
 
     @jwt_required()
-    @role_required("ADMIN", "BISDEV")
+    @role_required("ADMIN", "HR", "BIZDEV", "FINANCE", "OPERATION")
     @document_ns.doc(security="Bearer Auth")
     @document_ns.expect(document_post_schema)
     @document_ns.marshal_with(document_response_schema)

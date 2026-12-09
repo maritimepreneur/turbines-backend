@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, desc, asc
+from sqlalchemy.exc import SQLAlchemyError
 from app.models.partners import Partner, CompanyType, PartnerType
 from app.models.contacts import Contact
 from app.models.contact_partners import ContactPartner
@@ -12,8 +13,12 @@ class PartnerService(BaseService):
 
     def get_all_partners(self):
         """ Get all Partner """
-        partners = self.db.query(Partner).all()
-        return response(200, "Success", partners or [])
+        try:
+            partners = self.db.query(Partner).all()
+            return response(200, "Success", partners or [])
+        except SQLAlchemyError as e:
+            self.db.rollback()
+            return response(500, f"Database error: {str(e)}")
 
     def _normalize_partner_data(self, data):
         if not isinstance(data, dict):
@@ -51,10 +56,14 @@ class PartnerService(BaseService):
 
     def get_partner_by_id(self, partner_id):
         """ Get Partner details """
-        partner = self._get_by_id(partner_id)
-        if not partner:
-            return response(404, "Partner not found", None)
-        return super().get_by_id(partner_id)
+        try:
+            partner = self._get_by_id(partner_id)
+            if not partner:
+                return response(404, "Partner not found", None)
+            return super().get_by_id(partner_id)
+        except SQLAlchemyError as e:
+            self.db.rollback()
+            return response(500, f"Database error: {str(e)}")
 
     def update_partner_by_id(self, partner_id, updated_data):
         """ Update Partner """
