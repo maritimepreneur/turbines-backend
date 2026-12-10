@@ -75,7 +75,7 @@ def create_app():
     )
 
     # Import namespaces
-    from .routes import auth_ns, contact_ns, partner_ns, lead_ns, employee_ns, attendance_ns, vendor_ns, purchase_order_ns, quotation_ns, document_ns, items_ns,  expense_ns, schedule_ns, invoice_ns, payment_ns, approval_ns, specialization_ns, agreement_ns, scholarship_ns, project_ns, gform_ns, formdata_ns
+    from .routes import auth_ns, contact_ns, partner_ns, lead_ns, employee_ns, attendance_ns, vendor_ns, purchase_order_ns, quotation_ns, document_ns, items_ns,  expense_ns, schedule_ns, invoice_ns, payment_ns, approval_ns, specialization_ns, agreement_ns, scholarship_ns, project_ns, gform_ns, formdata_ns, teams_ns
     
     api.add_namespace(auth_ns, path="/api/auth")
     api.add_namespace(contact_ns, path="/api/contacts")
@@ -99,5 +99,6 @@ def create_app():
     api.add_namespace(project_ns, path="/api/projects")
     api.add_namespace(gform_ns, path="/api/gform")
     api.add_namespace(formdata_ns, path="/api/formdata")
+    api.add_namespace(teams_ns, path="/api/teams")
 
     return app

@@ -1,6 +1,6 @@
 from app.database import db
 from enum import Enum
-from sqlalchemy import Column, Integer, String, Text, Date, ForeignKey, Enum as SQLEnum, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Text, Date, Time, ForeignKey, Enum as SQLEnum, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.models.meta.meta import Meta
 
@@ -36,7 +36,10 @@ class Project(db.Model, Meta):
     )
     duration = Column(String, nullable=False)
     start_date = Column(Date, nullable=False)
+    start_time = Column(Time, nullable=True)
     end_date = Column(Date, nullable=True)
+    end_time = Column(Time, nullable=True)
+    client_name = Column(String, nullable=True)
     code = Column(String, nullable=False)
     payment_type = Column(
         SQLEnum(PaymentType, name="payment_type_enum"),
@@ -89,7 +92,10 @@ class Project(db.Model, Meta):
             "type": self.type.value if self.type else None,
             "duration": self.duration,
             "start_date": self.start_date.isoformat() if self.start_date else None,
+            "start_time": self.start_time.isoformat(timespec="minutes") if self.start_time else None,
             "end_date": self.end_date.isoformat() if self.end_date else None,
+            "end_time": self.end_time.isoformat(timespec="minutes") if self.end_time else None,
+            "client_name": self.client_name,
             "code": self.code,
             "payment_type": self.payment_type.value if self.payment_type else None,
             "description": self.description,
