@@ -73,6 +73,12 @@ flask shell
 
 ### 7. Migration
 
+On Vercel, the API entry point automatically runs pending migrations only when
+`VERCEL_ENV` is `production`. This requires the configured production database
+user to have permission to create and alter schema objects. A PostgreSQL
+advisory lock serializes concurrent cold starts. Local and Preview deployments
+do not run migrations automatically.
+
 ```bash
 flask db upgrade
 ```
