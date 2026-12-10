@@ -1,7 +1,10 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, desc, asc
-from datetime import datetime
+from datetime import date, datetime, time
+from uuid import uuid4
+from sqlalchemy.exc import SQLAlchemyError
 from app.models.projects import Project, ProjectType, PaymentType, Stages
+from app.models.documents import Document
 from app.models.contacts import Contact
 from app.models.partners import Partner
 from app.models.leads import Lead
@@ -31,21 +34,44 @@ class ProjectService(BaseService):
                 data['payment_type'] = PaymentType(data['payment_type'])
             if 'current_stages' in data: 
                 data['current_stages'] = Stages(data['current_stages'])
-        except ValueError as e:
-            return response(400, f"Invalid enum value provided. Ensure the exact text matches the options.")
+        except ValueError:
+            return response(400, "Invalid project type, payment type, or stage.")
+
+        if not data.get("start_date"):
+            return response(400, "start_date is required")
+        if not data.get("start_time"):
+            return response(400, "start_time is required")
+        try:
+            data["start_date"] = date.fromisoformat(data["start_date"])
+            if data.get("end_date"):
+                data["end_date"] = date.fromisoformat(data["end_date"])
+            else:
+                data["end_date"] = None
+            data["start_time"] = time.fromisoformat(data["start_time"])
+            if data.get("end_time"):
+                data["end_time"] = time.fromisoformat(data["end_time"])
+            else:
+                data["end_time"] = None
+        except ValueError:
+            return response(400, "Date/time fields must use YYYY-MM-DD and HH:MM formats.")
 
         date_str = datetime.now().strftime("%d%m%y")
-        
         lead_id = data.get('lead_id')
         lead_str = str(lead_id) if lead_id else "000"
-        
-        data['code'] = f"MMN-{date_str}-{lead_str}"
+        data["code"] = f"MMN-PENDING-{uuid4().hex}"
 
-        existing_code = self.db.query(Project).filter(Project.code == data.get('code')).first()
-        if existing_code:
-            return response(400, f"Project code {data['code']} already exists")
-            
-        return super().create(data)
+        data = self._inject_create_meta(data)
+        project = Project(**data)
+        self.db.add(project)
+        try:
+            self.db.flush()
+            project.code = f"MMN-{date_str}-{lead_str}-{project.id:06d}"
+            self.db.commit()
+            self.db.refresh(project)
+            return response(201, "Action Success", project)
+        except SQLAlchemyError as error:
+            self.db.rollback()
+            return response(500, f"Unable to create project: {error}")
     
     def get_project_by_id(self, project_id):
         """ Get Project details """
@@ -53,6 +79,29 @@ class ProjectService(BaseService):
         if not project:
             return response(404, "Project not found", None)
         return response(200, "Success", project.to_dict())
+
+    def delete(self, project_id):
+        project = self._get_by_id(project_id)
+        if not project:
+            return response(404, "Project not found")
+        project_code = project.code
+
+        try:
+            self.db.query(Document).filter(
+                Document.project_id == project_id
+            ).update(
+                {Document.project_id: None},
+                synchronize_session=False,
+            )
+            self.db.delete(project)
+            self.db.commit()
+            return response(200, "Project deleted successfully", {
+                "id": project_id,
+                "code": project_code,
+            })
+        except SQLAlchemyError as error:
+            self.db.rollback()
+            return response(500, f"Unable to delete project: {error}")
     
     def update_project_by_id(self, project_id, data):
         """ Update Project """
@@ -70,8 +119,28 @@ class ProjectService(BaseService):
                 data['payment_type'] = PaymentType(data['payment_type'])
             if 'current_stages' in data: 
                 data['current_stages'] = Stages(data['current_stages'])
-        except ValueError as e:
-            return response(400, f"Invalid enum value provided. Ensure the exact text matches the options.")
+            if "start_date" in data and data["start_date"]:
+                data["start_date"] = date.fromisoformat(data["start_date"])
+            if "end_date" in data:
+                data["end_date"] = (
+                    date.fromisoformat(data["end_date"])
+                    if data["end_date"]
+                    else None
+                )
+            if "start_time" in data:
+                data["start_time"] = (
+                    time.fromisoformat(data["start_time"])
+                    if data["start_time"]
+                    else None
+                )
+            if "end_time" in data:
+                data["end_time"] = (
+                    time.fromisoformat(data["end_time"])
+                    if data["end_time"]
+                    else None
+                )
+        except ValueError:
+            return response(400, "Invalid project type, payment type, stage, or time value.")
 
         if 'code' in data and data['code'] != project.code:
             existing = self.db.query(Project).filter(Project.code == data['code']).first()

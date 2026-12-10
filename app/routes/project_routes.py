@@ -62,7 +62,7 @@ class ProjectDetail(Resource):
         return project_svc.update_project_by_id(id, project_ns.payload)
     
     @jwt_required()
-    @role_required("ADMIN")
+    @role_required("ADMIN", "OPERATION")
     @project_ns.doc(security="Bearer Auth")
     def delete(self, id):
         """ Delete a project """
