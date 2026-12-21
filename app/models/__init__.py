@@ -29,3 +29,5 @@ from .specialization import Specialization
 from .contact_partners import ContactPartner
 from .employment import JobType, Employment
 from .format_emails import FormatEmail
+from .teams import Team, TeamMember
+from .training_batch import TrainingBatch

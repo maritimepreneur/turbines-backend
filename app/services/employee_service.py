@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, desc, asc, not_
-from flask_jwt_extended import get_jwt_identity
+from flask_jwt_extended import get_jwt, get_jwt_identity
 from app.models.employees import Employee
 from app.services.base_service import BaseService
 from app.utils import response
@@ -30,7 +30,18 @@ class EmployeeService(BaseService):
     def get_employee_by_id(self, id):
         """Get One dengan Serialisasi"""
         emp = self._get_by_id(id)
-        return response(200, "Success", emp.to_dict()) if emp else response(404, "Not Found", None)
+        if not emp:
+            return response(404, "Not Found", None)
+        if not self._can_access_employee(emp):
+            return response(403, "Forbidden: employee profile access denied")
+        return response(200, "Success", emp.to_dict())
+
+    @staticmethod
+    def _can_access_employee(employee):
+        role = get_jwt().get("role")
+        if role not in {"USER", "EMPLOYEE"}:
+            return True
+        return str(employee.user_id) == str(get_jwt_identity())
 
     def create_employee(self, data):
         """Create dengan Validasi & Auto Code"""
@@ -45,6 +56,11 @@ class EmployeeService(BaseService):
 
     def update(self, id, data):
         """Update dengan proteksi employee_code"""
+        employee = self._get_by_id(id)
+        if not employee:
+            return response(404, "Not Found", None)
+        if not self._can_access_employee(employee):
+            return response(403, "Forbidden: employee profile access denied")
         data.pop('employee_code', None)
         return super().update(id, data)
 

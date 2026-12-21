@@ -15,15 +15,37 @@ class FormDataSchema(BaseSchema):
                 "timestamp": fields.DateTime,
                 "nama_lengkap": fields.String,
                 "nomor_whatsapp": fields.String,
+                "nik": fields.String,
+                "nim": fields.String,
                 "tempat_lahir": fields.String,
+                "tanggal_lahir": fields.String,
                 "jenis_kelamin": fields.String,
+                "agama": fields.String,
+                "kewarganegaraan": fields.String,
+                "status_pernikahan": fields.String,
+                "email_aktif": fields.String,
+                "nomor_telepon": fields.String,
+                "alamat_lengkap": fields.String,
                 "alamat_ktp": fields.String,
                 "domisili": fields.String,
+                "provinsi": fields.String,
+                "kota_kabupaten": fields.String,
+                "kecamatan": fields.String,
+                "kelurahan_desa": fields.String,
+                "kode_pos": fields.String,
+                "jenjang_pendidikan": fields.String,
                 "pendaftaran": fields.String,
+                "fakultas": fields.String,
                 "prodi": fields.String,
+                "kelas_semester": fields.String,
+                "tahun_masuk": fields.String,
+                "tahun_ajaran": fields.String,
                 "status_pendidikan": fields.String,
                 "instansi_pendidikan_akhir": fields.String,
+                "asal_instansi": fields.String,
                 "link_cv": fields.String,
+                "cv_filename": fields.String,
+                "esai_motivasi": fields.String,
 
                 "is_email_sent": fields.Boolean,
                 "interview_datetime": fields.DateTime,
@@ -57,25 +79,46 @@ class FormDataSchema(BaseSchema):
 
             "nama_lengkap": fields.String(required=True),
             "nomor_whatsapp": fields.String(required=True),
+            "nik": fields.String(required=False),
+            "nim": fields.String(required=False),
 
             "tempat_lahir": fields.String(required=True),
+            "tanggal_lahir": fields.String(required=False),
 
             "jenis_kelamin": fields.String(
                 required=True,
                 enum=["Laki-laki", "Perempuan"]
             ),
+            "agama": fields.String(required=False),
+            "kewarganegaraan": fields.String(required=False),
+            "status_pernikahan": fields.String(required=False),
+            "email_aktif": fields.String(required=False),
+            "nomor_telepon": fields.String(required=False),
 
             "alamat_ktp": fields.String(required=True),
             "domisili": fields.String(required=True),
+            "alamat_lengkap": fields.String(required=False),
+            "provinsi": fields.String(required=False),
+            "kota_kabupaten": fields.String(required=False),
+            "kecamatan": fields.String(required=False),
+            "kelurahan_desa": fields.String(required=False),
+            "kode_pos": fields.String(required=False),
 
             "pendaftaran": fields.String(required=True),
             "prodi": fields.String(required=True),
+            "jenjang_pendidikan": fields.String(required=False),
+            "fakultas": fields.String(required=False),
+            "kelas_semester": fields.String(required=False),
+            "tahun_masuk": fields.String(required=False),
+            "tahun_ajaran": fields.String(required=False),
 
             "status_pendidikan": fields.String(required=True),
 
             "instansi_pendidikan_akhir": fields.String(required=True),
+            "asal_instansi": fields.String(required=False),
 
             "link_cv": fields.String(required=True),
+            "esai_motivasi": fields.String(required=False),
 
         }, ordered=True)
 
@@ -104,6 +147,22 @@ class FormDataSchema(BaseSchema):
                 default="DESC"
             )
 
+        }, ordered=True)
+
+    @classmethod
+    def pipeline_status_schema(cls, namespace: Model):
+        return namespace.model("FormDataPipelineStatusRequest", {
+            "status": fields.String(
+                required=True,
+                enum=[
+                    "Registered",
+                    "Eligible",
+                    "Invited",
+                    "Scheduled",
+                    "Needs Review",
+                    "Done",
+                ]
+            )
         }, ordered=True)
 
     @classmethod

@@ -10,6 +10,11 @@ class AuthSchema(BaseSchema):
             "email": fields.String(required=True, description="Email address"),
             "password": fields.String(required=True, description="Password"),
             "confirm_password": fields.String(required=True, description="Confirm password"),
+            "role": fields.String(
+                required=True,
+                enum=["EMPLOYEE", "SCHOLARSHIP_APPLICANT"],
+                description="Account type",
+            ),
         })
     
     @classmethod

@@ -19,13 +19,19 @@ class AuthService(BaseService):
             email = data.get('email')
             password = data.get('password')
             confirm_password = data.get('confirm_password')
-            role_name = (data.get('role') or 'USER').upper()
+            requested_role = data.get('role')
+            if requested_role is not None and not isinstance(requested_role, str):
+                return response(400, "Role must be EMPLOYEE or SCHOLARSHIP_APPLICANT")
+            role_name = (requested_role or 'SCHOLARSHIP_APPLICANT').upper()
 
             if not all([username, email, password, confirm_password]):
                 return response(400, "All fields (Username, Email, Password, Confirm Password) are required")
 
             if password != confirm_password:
                 return response(400, "Password and Confirm Password do not match")
+
+            if role_name not in {"EMPLOYEE", "SCHOLARSHIP_APPLICANT"}:
+                return response(400, "Role must be EMPLOYEE or SCHOLARSHIP_APPLICANT")
 
             existing_user = self.db.query(User).filter(
                 (User.email == email) | (User.username == username)

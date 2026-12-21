@@ -17,7 +17,7 @@ schedule_dropdown_schema = ScheduleSchema.dropdown_list_schema(schedule_ns)
 @schedule_ns.route("/employee")
 class MySchedules(Resource):
     @jwt_required()
-    @role_required("ADMIN", "HR", "USER")
+    @role_required("ADMIN", "HR", "USER", "EMPLOYEE")
     @schedule_ns.doc(security="Bearer Auth")
     @schedule_ns.marshal_list_with(schedule_response_schema)
     def get(self):
@@ -47,7 +47,7 @@ class ScheduleList(Resource):
 @schedule_ns.route("/create")
 class ScheduleCreate(Resource):
     @jwt_required()
-    @role_required("ADMIN", "HR", "OPERATION", "USER")
+    @role_required("ADMIN", "HR", "OPERATION", "USER", "EMPLOYEE")
     @schedule_ns.doc(security="Bearer Auth")
     @schedule_ns.expect(schedule_post_schema)
     @schedule_ns.marshal_with(schedule_response_schema)
@@ -61,7 +61,7 @@ class ScheduleCreate(Resource):
 @schedule_ns.route("/<int:id>")
 class ScheduleDetail(Resource):
     @jwt_required()
-    @role_required("ADMIN", "HR", "OPERATION", "USER")
+    @role_required("ADMIN", "HR", "OPERATION", "USER", "EMPLOYEE")
     @schedule_ns.doc(security="Bearer Auth")
     @schedule_ns.marshal_with(schedule_response_schema)
     def get(self, id):
