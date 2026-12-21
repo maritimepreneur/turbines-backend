@@ -37,6 +37,7 @@ class VendorCreate(Resource):
 @vendor_ns.route("/<int:id>")
 class VendorDetail(Resource):
     @jwt_required()
+    @role_required("ADMIN", "BIZDEV", "FINANCE", "OPERATION", "USER")
     @vendor_ns.doc(security="Bearer Auth")
     @vendor_ns.marshal_with(vendor_response_schema)
     def get(self, id):

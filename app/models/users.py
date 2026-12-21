@@ -8,6 +8,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 class UserRole(Enum):
     ADMIN = "ADMIN"
     USER = "USER"
+    SCHOLARSHIP_APPLICANT = "SCHOLARSHIP_APPLICANT"
     EMPLOYEE = "EMPLOYEE"
     BIZDEV = "BIZDEV"
     FINANCE = "FINANCE"

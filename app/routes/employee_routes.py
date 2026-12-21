@@ -39,6 +39,7 @@ class EmployeeList(Resource):
 class EmployeeCreate(Resource):
 
     @jwt_required()
+    @role_required("ADMIN", "HR", "USER", "EMPLOYEE")
     @employee_ns.doc(security="Bearer Auth")
     @employee_ns.expect(employee_post_schema)
     @employee_ns.marshal_with(employee_response_schema)
@@ -50,7 +51,7 @@ class EmployeeCreate(Resource):
 class EmployeeProfile(Resource):
     
     @jwt_required()
-    @role_required("ADMIN", "HR", "USER")
+    @role_required("ADMIN", "HR", "USER", "EMPLOYEE")
     @employee_ns.doc(security="Bearer Auth")
     @employee_ns.marshal_with(employee_response_schema)
     def get(self):
@@ -62,7 +63,7 @@ class EmployeeProfile(Resource):
 class EmployeeDetail(Resource):
 
     @jwt_required()
-    @role_required("ADMIN", "HR", "USER")
+    @role_required("ADMIN", "HR", "USER", "EMPLOYEE")
     @employee_ns.doc(security="Bearer Auth")
     @employee_ns.marshal_with(employee_response_schema)
     def get(self, id):
@@ -70,6 +71,7 @@ class EmployeeDetail(Resource):
         return employee_svc.get_employee_by_id(id)
 
     @jwt_required()
+    @role_required("ADMIN", "HR", "USER", "EMPLOYEE")
     @employee_ns.doc(security="Bearer Auth")
     @employee_ns.expect(employee_post_schema)
     @employee_ns.marshal_with(employee_response_schema)

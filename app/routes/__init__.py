@@ -19,6 +19,7 @@ from .agreement_routes import agreement_ns
 from .specialization_routes import specialization_ns
 from .scholarship_routes import scholarship_ns
 from .project_routes import project_ns
-from .team_routes import teams_ns
 from .gform_routes import gform_ns
 from .formdata_routes import formdata_ns
+from .team_routes import teams_ns
+from .training_batch_routes import training_batch_ns

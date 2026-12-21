@@ -1,11 +1,33 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, desc, asc
 from datetime import datetime
-from flask_jwt_extended import get_jwt_identity
+from flask_jwt_extended import get_jwt, get_jwt_identity
 
 from app.models.formdata import FormData, SelectionStatus
+from app.models.registration import Registration
+from app.models.training_batch import TrainingBatch
 from app.services.base_service import BaseService
 from app.utils import response
+
+MAX_CV_SIZE_BYTES = 10 * 1024 * 1024
+
+
+def _read_cv_upload(uploaded_file):
+    from werkzeug.utils import secure_filename
+
+    filename = secure_filename(uploaded_file.filename or "")
+    if not filename.lower().endswith(".pdf"):
+        return None, None, "CV harus berupa file PDF."
+
+    file_data = uploaded_file.read(MAX_CV_SIZE_BYTES + 1)
+    if not file_data:
+        return None, None, "File CV kosong."
+    if len(file_data) > MAX_CV_SIZE_BYTES:
+        return None, None, "Ukuran CV maksimal 10 MB."
+    if not file_data.startswith(b"%PDF-"):
+        return None, None, "Isi file CV bukan dokumen PDF yang valid."
+
+    return filename, file_data, None
 
 
 class FormDataService(BaseService):
@@ -29,8 +51,36 @@ class FormDataService(BaseService):
             "data": [f.to_dict() for f in forms]
         }
 
-    def create_formdata(self, data):
+    def create_formdata(self, data, cv_file=None):
         current_user_id = get_jwt_identity()
+        user_role = get_jwt().get("role")
+        cv_filename = None
+        cv_file_data = None
+
+        if cv_file is not None:
+            cv_filename, cv_file_data, upload_error = _read_cv_upload(cv_file)
+            if upload_error:
+                return response(400, upload_error)
+
+        if user_role == "SCHOLARSHIP_APPLICANT":
+            active_batch = (
+                self.db.query(TrainingBatch)
+                .filter(TrainingBatch.is_active.is_(True))
+                .first()
+            )
+            try:
+                submitted_batch = int(data.get("batch_number"))
+            except (TypeError, ValueError):
+                return response(400, "Batch pendaftaran tidak valid.")
+            if not active_batch or submitted_batch != active_batch.batch_number:
+                return response(400, "Pendaftaran hanya tersedia untuk batch aktif.")
+            data["batch_number"] = submitted_batch
+
+            allowed_programs = {"Foundation", "Specialization", "Executive"}
+            if data.get("pendaftaran") not in allowed_programs:
+                return response(400, "Jalur beasiswa yang dipilih tidak tersedia.")
+            if cv_file is None:
+                return response(400, "CV wajib diunggah.")
 
         existing = (
             self.db.query(FormData)
@@ -45,15 +95,38 @@ class FormDataService(BaseService):
             batch_number=data.get("batch_number"),
             nama_lengkap=data.get("nama_lengkap"),
             nomor_whatsapp=data.get("nomor_whatsapp"),
+            nik=data.get("nik"),
+            nim=data.get("nim"),
             tempat_lahir=data.get("tempat_lahir"),
+            tanggal_lahir=data.get("tanggal_lahir"),
             jenis_kelamin=data.get("jenis_kelamin"),
+            agama=data.get("agama"),
+            kewarganegaraan=data.get("kewarganegaraan"),
+            status_pernikahan=data.get("status_pernikahan"),
+            email_aktif=data.get("email_aktif"),
+            nomor_telepon=data.get("nomor_telepon"),
+            alamat_lengkap=data.get("alamat_lengkap"),
             alamat_ktp=data.get("alamat_ktp"),
             domisili=data.get("domisili"),
+            provinsi=data.get("provinsi"),
+            kota_kabupaten=data.get("kota_kabupaten"),
+            kecamatan=data.get("kecamatan"),
+            kelurahan_desa=data.get("kelurahan_desa"),
+            kode_pos=data.get("kode_pos"),
+            jenjang_pendidikan=data.get("jenjang_pendidikan"),
             pendaftaran=data.get("pendaftaran"),
+            fakultas=data.get("fakultas"),
             prodi=data.get("prodi"),
+            kelas_semester=data.get("kelas_semester"),
+            tahun_masuk=data.get("tahun_masuk"),
+            tahun_ajaran=data.get("tahun_ajaran"),
             status_pendidikan=data.get("status_pendidikan"),
             instansi_pendidikan_akhir=data.get("instansi_pendidikan_akhir"),
-            link_cv=data.get("link_cv"),
+            asal_instansi=data.get("asal_instansi"),
+            link_cv=data.get("link_cv") or "",
+            cv_filename=cv_filename,
+            cv_file_data=cv_file_data,
+            esai_motivasi=data.get("esai_motivasi"),
             timestamp=datetime.utcnow(),
             status="Pending",
             created_by=current_user_id
@@ -78,6 +151,12 @@ class FormDataService(BaseService):
 
         return response(200, "Success", form.to_dict())
 
+    def get_cv_file(self, form_id):
+        form = self._get_by_id(form_id)
+        if not form or not form.cv_file_data:
+            return None
+        return form.cv_file_data, form.cv_filename or f"cv-{form.id}.pdf"
+
     def update_selection(self, form_id, data):
 
         form = self._get_by_id(form_id)
@@ -97,6 +176,32 @@ class FormDataService(BaseService):
         data["updated_by"] = get_jwt_identity()
 
         return super().update(form_id, data)
+
+    def update_pipeline_status(self, form_id, status):
+        allowed_statuses = {
+            "Registered",
+            "Eligible",
+            "Invited",
+            "Scheduled",
+            "Needs Review",
+            "Done",
+        }
+        if status not in allowed_statuses:
+            return response(400, "Invalid pipeline status")
+
+        form = self._get_by_id(form_id)
+        if not form:
+            return response(404, f"FormData ID {form_id} not found")
+
+        form.status = status
+        if status in {"Eligible", "Done"}:
+            form.selection_status = SelectionStatus.ELIGIBLE
+        form.updated_by = get_jwt_identity()
+
+        self.db.commit()
+        self.db.refresh(form)
+
+        return response(200, "Pipeline status updated successfully", form.to_dict())
 
     def get_formdata_list_filter(self, payload):
 
@@ -161,6 +266,17 @@ class FormDataService(BaseService):
 
         if not form:
             return response(404, f"FormData ID {form_id} not found")
+
+        linked_registration = (
+            self.db.query(Registration.id)
+            .filter(Registration.formdata_id == form_id)
+            .first()
+        )
+        if linked_registration:
+            return response(
+                409,
+                "Applicant cannot be deleted because it has linked registration records.",
+            )
 
         self.db.delete(form)
         self.db.commit()
