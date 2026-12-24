@@ -29,6 +29,16 @@ class MaritalStatus(Enum):
     DIVORCED = "DIVORCED"
     SEPARATED = "SEPARATED"
 
+class EmployeeStatus(Enum):
+    ACTIVE = "ACTIVE"
+    LEAVE = "LEAVE"
+    RESIGNED = "RESIGNED"
+    TERMINATED = "TERMINATED"
+
+class EmployeeGender(Enum):
+    MALE = "MALE"
+    FEMALE = "FEMALE"
+
 class Employee(db.Model, Meta):
     __tablename__ = "employees"
 
@@ -40,6 +50,10 @@ class Employee(db.Model, Meta):
     permanent_address = Column(String, nullable=False)
     birth_place = Column(String, nullable=False)
     birth_date = Column(Date, nullable=False)
+    gender = Column(
+        SQLEnum(EmployeeGender, name="employee_gender_enum"),
+        nullable=True,
+    )
     religion = Column(
         SQLEnum(Religion, name="employee_religion_enum"),
         default=Religion.OTHER,
@@ -53,11 +67,11 @@ class Employee(db.Model, Meta):
     marital_status = Column(
         SQLEnum(MaritalStatus, name="employee_marital_enum"),
         default=MaritalStatus.SINGLE,
-        nullable=False
+        nullable=True
     )
     ktp = Column(String, nullable=False)
-    driving_license = Column(String, nullable=False)
-    npwp = Column(String, nullable=False)
+    driving_license = Column(String, default="-", nullable=True)
+    npwp = Column(String, default="-", nullable=True)
     phone = Column(String, nullable=False)
     whatsapp = Column(String, nullable=False)
     email = Column(String, nullable=False)
@@ -68,6 +82,11 @@ class Employee(db.Model, Meta):
     signature_scale = Column(Float, nullable=False)
     division = Column(String, nullable=False)
     role = Column(String, nullable=False)
+    employment_status = Column(
+        SQLEnum(EmployeeStatus, name="employee_status_enum"),
+        default=EmployeeStatus.ACTIVE,
+        nullable=False,
+    )
 
     user_id = Column(
         Integer,
@@ -96,6 +115,7 @@ class Employee(db.Model, Meta):
             "permanent_address": self.permanent_address,
             "birth_place": self.birth_place,
             "birth_date": str(self.birth_date) if self.birth_date else None,
+            "gender": self.gender.value if self.gender else None,
             "religion": self.religion.value if self.religion else None,
             "blood_type": self.blood_type.value if self.blood_type else None,
             "nationality": self.nationality,
@@ -111,8 +131,9 @@ class Employee(db.Model, Meta):
             "img_url": self.img_url,
             "signature_img_url": self.signature_img_url,
             "signature_scale": self.signature_scale,
-            "divison": self.division,
+            "division": self.division,
             "role": self.role,
+            "employment_status": self.employment_status.value if self.employment_status else None,
             "user_id": self.user_id,
             "meta": {
                 "created_at": self.created_at.isoformat() if self.created_at else None,

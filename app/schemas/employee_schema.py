@@ -15,6 +15,7 @@ class EmployeeSchema(BaseSchema):
                 "permanent_address": fields.String,
                 "birth_place": fields.String,
                 "birth_date": fields.String,
+                "gender": fields.String,
                 "religion": fields.String,
                 "blood_type": fields.String,
                 "nationality": fields.String,
@@ -32,6 +33,7 @@ class EmployeeSchema(BaseSchema):
                 "signature_scale": fields.Float,
                 "division": fields.String,
                 "role": fields.String,
+                "employment_status": fields.String,
                 "user_id": fields.Integer,
                 "meta": fields.Nested(namespace.model("Meta", {
                     "created_at": fields.String(description="ISO 8601 Date"),
@@ -52,13 +54,14 @@ class EmployeeSchema(BaseSchema):
             "permanent_address": fields.String(required=True),
             "birth_place": fields.String(required=True),
             "birth_date": fields.Date(required=True, description="Format: YYYY-MM-DD"),
+            "gender": fields.String(enum=["MALE", "FEMALE"]),
             "religion": fields.String(required=True, enum=["ISLAM", "CHRISTIANITY", "HINDUISM", "BUDDHISM", "CONFUCIANISM", "OTHER"]),
-            "blood_type": fields.String(required=True, enum=["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"]),
+            "blood_type": fields.String(required=True, enum=["APLUS", "AMIN", "BPLUS", "BMIN", "OPLUS", "OMIN", "ABPLUS", "ABMIN"]),
             "nationality": fields.String(required=True),
-            "marital_status": fields.String(required=True, enum=["SINGLE", "MARRIED", "WIDOWED", "DIVORCED", "SEPARATED"]),
+            "marital_status": fields.String(enum=["SINGLE", "MARRIED", "WIDOWED", "DIVORCED", "SEPARATED"]),
             "ktp": fields.String(required=True),
-            "driving_license": fields.String(required=True),
-            "npwp": fields.String(required=True),
+            "driving_license": fields.String,
+            "npwp": fields.String,
             "phone": fields.String(required=True),
             "whatsapp": fields.String(required=True),
             "email": fields.String(required=True),
@@ -68,7 +71,28 @@ class EmployeeSchema(BaseSchema):
             "signature_img_url": fields.String,
             "signature_scale": fields.Float(default=1.0),
             "division": fields.String(required=True),
-            "role": fields.String(required=True)
+            "role": fields.String(required=True),
+            "account_role": fields.String(
+                enum=["EMPLOYEE", "FINANCE"],
+                description="Login/dashboard role assigned by HR",
+            ),
+        })
+
+    @classmethod
+    def provision_schema(cls, namespace: Model):
+        return namespace.model("EmployeeProvisionRequest", {
+            **cls.post_schema(namespace),
+            "gender": fields.String(required=True, enum=["MALE", "FEMALE"]),
+            "password": fields.String(required=True, description="At least 8 characters"),
+        })
+
+    @classmethod
+    def status_schema(cls, namespace: Model):
+        return namespace.model("EmployeeStatusRequest", {
+            "employment_status": fields.String(
+                required=True,
+                enum=["ACTIVE", "LEAVE", "RESIGNED", "TERMINATED"],
+            ),
         })
 
     @classmethod
@@ -91,6 +115,9 @@ class EmployeeSchema(BaseSchema):
         employee_item_model = namespace.model("EmployeeFilterItem", {
             "id": fields.Integer,
             "employee_code": fields.String,
+            "division": fields.String,
+            "role": fields.String,
+            "employment_status": fields.String,
             "full_name": fields.String,
             "nickname": fields.String,
             "email": fields.String,
@@ -124,8 +151,12 @@ class EmployeeSchema(BaseSchema):
             "nickname": fields.String,
             "employee_code": fields.String,
             "email": fields.String,
+            "gender": fields.String,
             "phone": fields.String,
             "img_url": fields.String,
+            "division": fields.String,
+            "role": fields.String,
+            "employment_status": fields.String,
             "religion": fields.String,
             "meta": fields.Nested(namespace.model("Meta", {
                     "created_at": fields.String(description="ISO 8601 Date"),

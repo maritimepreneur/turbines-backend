@@ -1,9 +1,11 @@
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 from flask_jwt_extended import create_access_token, create_refresh_token
 from datetime import timedelta
 from typing import Optional, Dict, Any
 
+from app.models.employees import Employee
 from app.models.users import User, UserRole
 from app.services.base_service import BaseService
 from app.utils import response
@@ -21,7 +23,7 @@ class AuthService(BaseService):
             confirm_password = data.get('confirm_password')
             requested_role = data.get('role')
             if requested_role is not None and not isinstance(requested_role, str):
-                return response(400, "Role must be EMPLOYEE or SCHOLARSHIP_APPLICANT")
+                return response(400, "Public registration is only available for scholarship applicants")
             role_name = (requested_role or 'SCHOLARSHIP_APPLICANT').upper()
 
             if not all([username, email, password, confirm_password]):
@@ -30,8 +32,8 @@ class AuthService(BaseService):
             if password != confirm_password:
                 return response(400, "Password and Confirm Password do not match")
 
-            if role_name not in {"EMPLOYEE", "SCHOLARSHIP_APPLICANT"}:
-                return response(400, "Role must be EMPLOYEE or SCHOLARSHIP_APPLICANT")
+            if role_name != "SCHOLARSHIP_APPLICANT":
+                return response(403, "Employee accounts must be created by Human Resources")
 
             existing_user = self.db.query(User).filter(
                 (User.email == email) | (User.username == username)
@@ -71,13 +73,21 @@ class AuthService(BaseService):
             identifier = data.get('identifier')
             password = data.get('password')
             
-            if not identifier or not password:
+            if not isinstance(identifier, str) or not identifier.strip() or not password:
                 return response(400, "Identifier and password are required")
+            identifier = identifier.strip()
             
             user = self._authenticate_user(identifier, password)
             
             if not user:
                 return response(401, "Invalid credentials")
+
+            if user.role == UserRole.EMPLOYEE:
+                employee = self.db.query(Employee).filter(
+                    Employee.user_id == user.id
+                ).first()
+                if not employee:
+                    return response(403, "Employee account has not been provisioned by Human Resources")
             
             additional_claims = {
                 "role": user.role.value if hasattr(user.role, "value") else user.role,
@@ -171,8 +181,10 @@ class AuthService(BaseService):
     def _authenticate_user(self, identifier: str, password: str) -> Optional[User]:
         """ Authenticate user by username/email and password """
         try:
+            normalized_identifier = identifier.lower()
             user = self.db.query(User).filter(
-                (User.username == identifier) | (User.email == identifier)
+                (func.lower(User.username) == normalized_identifier)
+                | (func.lower(User.email) == normalized_identifier)
             ).first()
             
             if not user:
@@ -190,10 +202,13 @@ class AuthService(BaseService):
     
     def _serialize_user(self, user: User) -> Dict[str, Any]:
         """ Serialize user object to dictionary """
+        employee = user.employee
         return {
             "id": user.id,
             "username": user.username,
             "email": user.email,
             "role": user.role.value if hasattr(user.role, "value") else user.role,
+            "gender": employee.gender.value if employee and employee.gender else None,
+            "img_url": employee.img_url if employee and employee.img_url else None,
             "created_at": user.created_at.isoformat() if user.created_at else None
         }
