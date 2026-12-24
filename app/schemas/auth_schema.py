@@ -12,8 +12,8 @@ class AuthSchema(BaseSchema):
             "confirm_password": fields.String(required=True, description="Confirm password"),
             "role": fields.String(
                 required=True,
-                enum=["EMPLOYEE", "SCHOLARSHIP_APPLICANT"],
-                description="Account type",
+                enum=["SCHOLARSHIP_APPLICANT"],
+                description="Public signup only supports scholarship applicants",
             ),
         })
     
@@ -41,6 +41,8 @@ class AuthSchema(BaseSchema):
             "username": fields.String,
             "email": fields.String,
             "role": fields.String,
+            "gender": fields.String,
+            "img_url": fields.String,
             "created_at": fields.String
         })
         
@@ -57,6 +59,8 @@ class AuthSchema(BaseSchema):
             "username": fields.String,
             "email": fields.String,
             "role": fields.String,
+            "gender": fields.String,
+            "img_url": fields.String,
             "created_at": fields.String
         })
         

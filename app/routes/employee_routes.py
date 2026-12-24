@@ -9,6 +9,8 @@ employee_ns = Namespace("employees", description="Employee Management")
 employee_svc = EmployeeService(db.session)
 employee_response_schema = EmployeeSchema.get_schema(employee_ns)
 employee_post_schema = EmployeeSchema.post_schema(employee_ns)
+employee_provision_schema = EmployeeSchema.provision_schema(employee_ns)
+employee_status_schema = EmployeeSchema.status_schema(employee_ns)
 employee_filter_schema = EmployeeSchema.filter_schema(employee_ns)
 employee_filter_response = EmployeeSchema.filter_response_schema(employee_ns)
 employee_list_response = EmployeeSchema.list_response_schema(employee_ns)
@@ -39,7 +41,7 @@ class EmployeeList(Resource):
 class EmployeeCreate(Resource):
 
     @jwt_required()
-    @role_required("ADMIN", "HR", "USER", "EMPLOYEE")
+    @role_required("ADMIN", "HR")
     @employee_ns.doc(security="Bearer Auth")
     @employee_ns.expect(employee_post_schema)
     @employee_ns.marshal_with(employee_response_schema)
@@ -47,11 +49,39 @@ class EmployeeCreate(Resource):
         """ Membuat data karyawan baru (Otomatis ambil user login) """
         return employee_svc.create_employee(employee_ns.payload)
 
+
+@employee_ns.route("/provision")
+class EmployeeProvision(Resource):
+
+    @jwt_required()
+    @role_required("ADMIN", "HR")
+    @employee_ns.doc(security="Bearer Auth")
+    @employee_ns.expect(employee_provision_schema, validate=True)
+    def post(self):
+        """Create an employee record and HR-issued login account."""
+        return employee_svc.provision_employee(employee_ns.payload)
+
+
+@employee_ns.route("/<int:id>/status")
+class EmployeeStatusUpdate(Resource):
+
+    @jwt_required()
+    @role_required("ADMIN", "HR")
+    @employee_ns.doc(security="Bearer Auth")
+    @employee_ns.expect(employee_status_schema, validate=True)
+    def patch(self, id):
+        """Update an employee's employment status."""
+        return employee_svc.update_employment_status(
+            id,
+            employee_ns.payload.get("employment_status"),
+        )
+
+
 @employee_ns.route("/profile")
 class EmployeeProfile(Resource):
     
     @jwt_required()
-    @role_required("ADMIN", "HR", "USER", "EMPLOYEE")
+    @role_required("ADMIN", "HR", "USER", "EMPLOYEE", "FINANCE")
     @employee_ns.doc(security="Bearer Auth")
     @employee_ns.marshal_with(employee_response_schema)
     def get(self):
@@ -63,7 +93,7 @@ class EmployeeProfile(Resource):
 class EmployeeDetail(Resource):
 
     @jwt_required()
-    @role_required("ADMIN", "HR", "USER", "EMPLOYEE")
+    @role_required("ADMIN", "HR", "USER", "EMPLOYEE", "FINANCE")
     @employee_ns.doc(security="Bearer Auth")
     @employee_ns.marshal_with(employee_response_schema)
     def get(self, id):
@@ -71,7 +101,7 @@ class EmployeeDetail(Resource):
         return employee_svc.get_employee_by_id(id)
 
     @jwt_required()
-    @role_required("ADMIN", "HR", "USER", "EMPLOYEE")
+    @role_required("ADMIN", "HR", "USER", "EMPLOYEE", "FINANCE")
     @employee_ns.doc(security="Bearer Auth")
     @employee_ns.expect(employee_post_schema)
     @employee_ns.marshal_with(employee_response_schema)
@@ -80,8 +110,8 @@ class EmployeeDetail(Resource):
         return employee_svc.update(id, employee_ns.payload)
 
     @jwt_required()
-    @role_required("ADMIN")
+    @role_required("ADMIN", "HR")
     @employee_ns.doc(security="Bearer Auth")
     def delete(self, id):
-        """ Menghapus data karyawan """
+        """Permanently delete a resigned or terminated employee and login."""
         return employee_svc.delete(id)

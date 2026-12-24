@@ -82,3 +82,17 @@ or
 ```bash
 flask db migrate -m ""
 ```
+
+### 8. Membuat akun Admin
+
+Akun Admin dibuat secara manual dari terminal backend, bukan melalui signup publik
+atau menu HR. Jalankan command berikut untuk setiap akun. Email dan password
+diminta secara interaktif; password tidak ditampilkan atau disimpan dalam command:
+
+```bash
+flask --app app:create_app create-admin maritimpreneur
+flask --app app:create_app create-admin sammysatya
+```
+
+Jalankan command dengan environment database backend yang benar. Command ini hanya
+membuat akun baru dan tidak mengubah akun yang username atau email-nya sudah ada.

@@ -1,4 +1,5 @@
 from flask import Flask
+import click
 from flask_migrate import Migrate
 from flask_jwt_extended import JWTManager
 from flask_restx import Api
@@ -101,5 +102,63 @@ def create_app():
     api.add_namespace(formdata_ns, path="/api/formdata")
     api.add_namespace(teams_ns, path="/api/teams")
     api.add_namespace(training_batch_ns, path="/api/training-batches")
+
+    @app.cli.command("create-admin")
+    @click.argument("username")
+    def create_admin(username):
+        """Create a new Admin account with a password entered securely in the terminal."""
+        from sqlalchemy import func, or_
+        from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+        from .models.users import User, UserRole
+
+        username = username.strip()
+        if not username:
+            raise click.ClickException("Username cannot be empty")
+
+        email = click.prompt("Admin email").strip().lower()
+        if not email:
+            raise click.ClickException("Email cannot be empty")
+
+        existing_user = db.session.query(User).filter(
+            or_(
+                func.lower(User.username) == username.lower(),
+                func.lower(User.email) == email,
+            )
+        ).first()
+        if existing_user:
+            raise click.ClickException(
+                "Username or email is already in use; no account was changed"
+            )
+
+        password = click.prompt(
+            "Admin password",
+            hide_input=True,
+            confirmation_prompt=True,
+        )
+        if len(password) < 8:
+            raise click.ClickException("Password must be at least 8 characters long")
+
+        admin = User(
+            username=username,
+            email=email,
+            role=UserRole.ADMIN,
+        )
+        admin.set_password(password)
+        db.session.add(admin)
+        try:
+            db.session.commit()
+        except IntegrityError as error:
+            db.session.rollback()
+            raise click.ClickException(
+                "Username or email conflicts with an existing account; no account was created"
+            ) from error
+        except SQLAlchemyError as error:
+            db.session.rollback()
+            app.logger.exception("Failed to create Admin account")
+            raise click.ClickException(
+                "Could not create Admin account; check the backend logs"
+            ) from error
+
+        click.echo(f"Admin account created for username: {username}")
 
     return app
