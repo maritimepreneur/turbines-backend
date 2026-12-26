@@ -51,6 +51,22 @@ class FormDataService(BaseService):
             "data": [f.to_dict() for f in forms]
         }
 
+    def get_my_formdata(self):
+        current_user_id = get_jwt_identity()
+        forms = (
+            self.db.query(FormData)
+            .filter(FormData.created_by == current_user_id)
+            .order_by(desc(FormData.id))
+            .all()
+        )
+
+        return {
+            "message": "Success",
+            "code": 200,
+            "status": "success",
+            "data": [form.to_dict() for form in forms],
+        }
+
     def create_formdata(self, data, cv_file=None):
         current_user_id = get_jwt_identity()
         user_role = get_jwt().get("role")
@@ -192,6 +208,13 @@ class FormDataService(BaseService):
         form = self._get_by_id(form_id)
         if not form:
             return response(404, f"FormData ID {form_id} not found")
+        if status == "Scheduled" and (
+            not form.interview_datetime or not (form.interviewer_name or "").strip()
+        ):
+            return response(
+                400,
+                "Jadwal interview dan nama pewawancara wajib diisi sebelum status Scheduled.",
+            )
 
         form.status = status
         if status in {"Eligible", "Done"}:
@@ -202,6 +225,39 @@ class FormDataService(BaseService):
         self.db.refresh(form)
 
         return response(200, "Pipeline status updated successfully", form.to_dict())
+
+    def schedule_interview(self, form_id, data):
+        form = self._get_by_id(form_id)
+        if not form:
+            return response(404, f"FormData ID {form_id} not found")
+        if form.status.strip().lower() not in {"invited", "scheduled"}:
+            return response(
+                409,
+                "Jadwal interview hanya dapat diatur untuk applicant berstatus Invited atau Scheduled.",
+            )
+
+        interview_datetime = data.get("interview_datetime")
+        interviewer_name = data.get("interviewer_name")
+        if isinstance(interview_datetime, str):
+            try:
+                interview_datetime = datetime.fromisoformat(
+                    interview_datetime.replace("Z", "+00:00")
+                )
+            except ValueError:
+                interview_datetime = None
+        if not isinstance(interview_datetime, datetime):
+            return response(400, "Jadwal interview wajib diisi dengan tanggal dan waktu yang valid.")
+        if not isinstance(interviewer_name, str) or not interviewer_name.strip():
+            return response(400, "Nama pewawancara wajib diisi.")
+
+        form.interview_datetime = interview_datetime
+        form.interviewer_name = interviewer_name.strip()
+        form.status = "Scheduled"
+        form.updated_by = get_jwt_identity()
+        self.db.commit()
+        self.db.refresh(form)
+
+        return response(200, "Interview scheduled successfully", form.to_dict())
 
     def get_formdata_list_filter(self, payload):
 
