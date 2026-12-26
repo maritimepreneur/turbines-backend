@@ -49,6 +49,7 @@ class FormDataSchema(BaseSchema):
 
                 "is_email_sent": fields.Boolean,
                 "interview_datetime": fields.DateTime,
+                "interviewer_name": fields.String,
 
                 "status": fields.String,
                 "selection_status": fields.String(

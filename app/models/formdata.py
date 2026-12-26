@@ -50,6 +50,7 @@ class FormData(db.Model, Meta):
     esai_motivasi = Column(Text, nullable=True)
     is_email_sent = Column(Boolean, nullable=True)
     interview_datetime = Column(DateTime(timezone=True), nullable=True)
+    interviewer_name = Column(String, nullable=True)
     status = Column(String, nullable=False)
     selection_status = Column(
         SQLEnum(SelectionStatus, name="selection_status_enum"),
@@ -98,6 +99,7 @@ class FormData(db.Model, Meta):
             "esai_motivasi": self.esai_motivasi,
             "is_email_sent": self.is_email_sent,
             "interview_datetime": self.interview_datetime.isoformat() if self.interview_datetime else None,
+            "interviewer_name": self.interviewer_name,
             "status": self.status,
             "selection_status": self.selection_status.value if self.selection_status else None,
             "meta": {

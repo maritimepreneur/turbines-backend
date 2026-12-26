@@ -1,5 +1,5 @@
 from flask import request, send_file
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required
 from io import BytesIO
 from app.database import db
@@ -17,6 +17,10 @@ formdata_filter_schema = FormDataSchema.filter_schema(formdata_ns)
 formdata_filter_response = FormDataSchema.filter_response_schema(formdata_ns)
 formdata_update_schema = FormDataSchema.post_schema(formdata_ns) 
 formdata_pipeline_status_schema = FormDataSchema.pipeline_status_schema(formdata_ns)
+interview_schedule_schema = formdata_ns.model("InterviewScheduleRequest", {
+    "interview_datetime": fields.DateTime(required=True),
+    "interviewer_name": fields.String(required=True, min_length=1),
+})
 
 @formdata_ns.route("/")
 class FormDataList(Resource):
@@ -37,6 +41,17 @@ class FormDataList(Resource):
     def post(self):
         """Search and filter formdata with pagination"""
         return formdata_svc.get_formdata_list_filter(formdata_ns.payload)
+
+
+@formdata_ns.route("/my")
+class MyFormDataList(Resource):
+
+    @jwt_required()
+    @role_required("SCHOLARSHIP_APPLICANT")
+    @formdata_ns.doc(security="Bearer Auth")
+    def get(self):
+        """Get scholarship applications created by the current applicant."""
+        return formdata_svc.get_my_formdata()
 
 
 @formdata_ns.route("/create")
@@ -125,3 +140,15 @@ class FormDataPipelineStatus(Resource):
         """Update an applicant's dashboard pipeline status"""
         payload = formdata_ns.payload or {}
         return formdata_svc.update_pipeline_status(id, payload.get("status"))
+
+
+@formdata_ns.route("/<int:id>/interview-schedule")
+class FormDataInterviewSchedule(Resource):
+
+    @jwt_required()
+    @role_required("ADMIN")
+    @formdata_ns.doc(security="Bearer Auth")
+    @formdata_ns.expect(interview_schedule_schema, validate=True)
+    def put(self, id):
+        """Set a required interviewer and date before shortlisting an applicant."""
+        return formdata_svc.schedule_interview(id, formdata_ns.payload or {})
