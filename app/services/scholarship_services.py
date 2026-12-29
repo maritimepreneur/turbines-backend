@@ -4,6 +4,7 @@ from datetime import datetime
 from flask import abort
 
 from app.models.scholarship import Scholarship, ScholarshipStatus
+from app.models.training_program import TrainingProgram
 from app.models.users import User
 
 
@@ -61,6 +62,58 @@ class ScholarshipService:
 
         return original_price - (original_price * discount / 100)
 
+    def _normalize_string_list(self, value):
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            return []
+        return [str(item).strip() for item in value if str(item).strip()]
+
+    def _ensure_batch_program_card(self, scholarship, current_user_id):
+        label = (scholarship.batch_label or "").strip()
+        if not label or label.lower() == "batch 19":
+            return
+
+        existing = (
+            self.db.query(TrainingProgram)
+            .filter(
+                or_(
+                    TrainingProgram.name.ilike(label),
+                    TrainingProgram.batch_label.ilike(label),
+                )
+            )
+            .first()
+        )
+        if existing:
+            return
+
+        program = TrainingProgram(
+            name=label,
+            level="Batch Baru",
+            duration=None,
+            seats=scholarship.quota if scholarship.quota is not None else 0,
+            icon_key="sparkles",
+            badge_color="indigo",
+            description=f"Program beasiswa {label} — {scholarship.name}.",
+            highlights=[
+                f"{scholarship.name} ({scholarship.type})",
+                "Terbuka untuk pendaftaran online",
+            ],
+            summary=f"Program {label} yang dikelola oleh Admin melalui Skema Beasiswa dan Jalur Program.",
+            batch_label=label,
+            start_date=scholarship.date,
+            end_date=scholarship.end_date,
+            reference_url=scholarship.reference_url,
+            benefits=self._normalize_string_list(scholarship.benefits),
+            eligibility=self._normalize_string_list(scholarship.eligibility),
+            modules=[],
+            selection_timeline=[],
+            training_timeline=[],
+            is_active=True,
+            created_by=current_user_id,
+        )
+        self.db.add(program)
+
     def create(self, data):
         current_user_id = get_jwt_identity()
         
@@ -77,10 +130,17 @@ class ScholarshipService:
             data.get("discount", 0)
         )
 
+        raw_quota = data.get("quota")
+        quota = int(raw_quota) if raw_quota is not None else 0
+        if quota < 0:
+            abort(400, "Quota cannot be negative")
+
         new_scholarship = Scholarship(
             name=data.get("name"),
             status=ScholarshipStatus.ACTIVE, 
             date=data.get("date"),
+            end_date=data.get("end_date") or None,
+            batch_label=(data.get("batch_label") or "").strip() or None,
             
             type=formatted_type, 
             category=formatted_category,
@@ -89,10 +149,15 @@ class ScholarshipService:
             discount=data.get("discount"),
             price=price,
             code=code,
+            quota=quota,
+            benefits=self._normalize_string_list(data.get("benefits")),
+            eligibility=self._normalize_string_list(data.get("eligibility")),
+            reference_url=(data.get("reference_url") or "").strip() or None,
             created_by=current_user_id
         )
 
         self.db.add(new_scholarship)
+        self._ensure_batch_program_card(new_scholarship, current_user_id)
         self.db.commit()
 
         return {
@@ -123,6 +188,25 @@ class ScholarshipService:
                 elif key == "category" and value:
                     value = self.CATEGORY_MAPPING.get(value.lower(), value)
 
+                elif key == "quota":
+                    if value is None:
+                        continue
+                    value = int(value)
+                    if value < 0:
+                        abort(400, "Quota cannot be negative")
+
+                elif key in ("benefits", "eligibility"):
+                    value = self._normalize_string_list(value)
+
+                elif key == "reference_url":
+                    value = (value or "").strip() or None
+
+                elif key == "batch_label":
+                    value = (value or "").strip() or None
+
+                elif key == "end_date":
+                    value = value or None
+
                 setattr(scholarship, key, value)
 
         scholarship.price = self.calculate_price(
@@ -131,6 +215,7 @@ class ScholarshipService:
         )
 
         scholarship.updated_by = current_user_id
+        self._ensure_batch_program_card(scholarship, current_user_id)
         self.db.commit()
         
         self.db.refresh(scholarship)

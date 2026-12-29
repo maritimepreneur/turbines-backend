@@ -22,7 +22,7 @@ scholarship_filter_schema = ScholarshipSchema.filter_response_schema(scholarship
 class ScholarshipList(Resource):
 
     @jwt_required()
-    @role_required("ADMIN", "HR", "OPERATION")
+    @role_required("ADMIN", "HR", "OPERATION", "SCHOLARSHIP_APPLICANT")
     @scholarship_ns.doc(security="Bearer Auth")
     @scholarship_ns.marshal_list_with(scholarship_item_schema)
     def get(self):
@@ -56,7 +56,7 @@ class ScholarshipCreate(Resource):
 class ScholarshipDetail(Resource):
 
     @jwt_required()
-    @role_required("ADMIN", "HR", "OPERATION")
+    @role_required("ADMIN", "HR", "OPERATION", "SCHOLARSHIP_APPLICANT")
     @scholarship_ns.doc(security="Bearer Auth")
     @scholarship_ns.marshal_with(scholarship_detail_schema)
     def get(self, id):
