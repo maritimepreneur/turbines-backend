@@ -1,3 +1,4 @@
+import re
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, desc, asc
 from datetime import datetime
@@ -5,7 +6,9 @@ from flask_jwt_extended import get_jwt, get_jwt_identity
 
 from app.models.formdata import FormData, SelectionStatus
 from app.models.registration import Registration
+from app.models.scholarship import Scholarship, ScholarshipStatus
 from app.models.training_batch import TrainingBatch
+from app.models.training_program import TrainingProgram
 from app.services.base_service import BaseService
 from app.utils import response
 
@@ -28,6 +31,16 @@ def _read_cv_upload(uploaded_file):
         return None, None, "Isi file CV bukan dokumen PDF yang valid."
 
     return filename, file_data, None
+
+
+def _extract_batch_number(label):
+    if not label:
+        return None
+    match = re.search(r"\d+", str(label))
+    if not match:
+        return None
+    num = int(match.group(0))
+    return num if num > 0 else None
 
 
 class FormDataService(BaseService):
@@ -84,17 +97,49 @@ class FormDataService(BaseService):
                 .filter(TrainingBatch.is_active.is_(True))
                 .first()
             )
+            active_scholarships = (
+                self.db.query(Scholarship)
+                .filter(Scholarship.status == ScholarshipStatus.ACTIVE)
+                .all()
+            )
+            active_programs = (
+                self.db.query(TrainingProgram)
+                .filter(TrainingProgram.is_active.is_(True))
+                .all()
+            )
+
+            allowed_programs = {"Foundation", "Specialization", "Executive"}
+            allowed_batches = set()
+            if active_batch:
+                allowed_batches.add(active_batch.batch_number)
+
+            for s in active_scholarships:
+                if s.name:
+                    allowed_programs.add(s.name.strip())
+                num = _extract_batch_number(s.batch_label)
+                if num is not None:
+                    allowed_batches.add(num)
+
+            for p in active_programs:
+                if p.name:
+                    allowed_programs.add(p.name.strip())
+                num = _extract_batch_number(p.batch_label)
+                if num is not None:
+                    allowed_batches.add(num)
+
             try:
                 submitted_batch = int(data.get("batch_number"))
             except (TypeError, ValueError):
                 return response(400, "Batch pendaftaran tidak valid.")
-            if not active_batch or submitted_batch != active_batch.batch_number:
+            if submitted_batch not in allowed_batches:
                 return response(400, "Pendaftaran hanya tersedia untuk batch aktif.")
             data["batch_number"] = submitted_batch
 
-            allowed_programs = {"Foundation", "Specialization", "Executive"}
-            if data.get("pendaftaran") not in allowed_programs:
+            submitted_program = str(data.get("pendaftaran") or "").strip()
+            if submitted_program not in allowed_programs:
                 return response(400, "Jalur beasiswa yang dipilih tidak tersedia.")
+            data["pendaftaran"] = submitted_program
+
             if cv_file is None:
                 return response(400, "CV wajib diunggah.")
 

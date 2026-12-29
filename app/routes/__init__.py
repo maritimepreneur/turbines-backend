@@ -23,3 +23,4 @@ from .gform_routes import gform_ns
 from .formdata_routes import formdata_ns
 from .team_routes import teams_ns
 from .training_batch_routes import training_batch_ns
+from .training_program_routes import training_program_ns
