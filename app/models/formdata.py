@@ -1,6 +1,16 @@
 from app.database import db
 from enum import Enum
-from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, LargeBinary, Enum as SQLEnum
+from sqlalchemy import (
+    Column,
+    Integer,
+    String,
+    Text,
+    DateTime,
+    Boolean,
+    LargeBinary,
+    Enum as SQLEnum,
+    false,
+)
 from sqlalchemy.orm import relationship
 from app.models.meta.meta import Meta
 
@@ -49,6 +59,12 @@ class FormData(db.Model, Meta):
     cv_file_data = Column(LargeBinary, nullable=True)
     esai_motivasi = Column(Text, nullable=True)
     is_email_sent = Column(Boolean, nullable=True)
+    whatsapp_notifications_opt_in = Column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+    )
     interview_datetime = Column(DateTime(timezone=True), nullable=True)
     interviewer_name = Column(String, nullable=True)
     status = Column(String, nullable=False)
@@ -98,6 +114,7 @@ class FormData(db.Model, Meta):
             "cv_filename": self.cv_filename,
             "esai_motivasi": self.esai_motivasi,
             "is_email_sent": self.is_email_sent,
+            "whatsapp_notifications_opt_in": self.whatsapp_notifications_opt_in,
             "interview_datetime": self.interview_datetime.isoformat() if self.interview_datetime else None,
             "interviewer_name": self.interviewer_name,
             "status": self.status,

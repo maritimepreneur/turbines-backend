@@ -9,6 +9,10 @@ from app.models.registration import Registration
 from app.models.scholarship import Scholarship, ScholarshipStatus
 from app.models.training_batch import TrainingBatch
 from app.models.training_program import TrainingProgram
+from app.services.applicant_notification_service import (
+    ApplicantNotificationService,
+    format_interview_datetime,
+)
 from app.services.base_service import BaseService
 from app.utils import response
 
@@ -48,6 +52,50 @@ class FormDataService(BaseService):
     def __init__(self, db: Session):
         super().__init__(db, FormData)
 
+    @staticmethod
+    def _selection_status_value(value):
+        return value.value if isinstance(value, SelectionStatus) else value
+
+    @staticmethod
+    def _snapshot_notification_fields(form):
+        return {
+            "status": form.status,
+            "selection_status": FormDataService._selection_status_value(
+                form.selection_status
+            ),
+            "interview_datetime": form.interview_datetime,
+            "interviewer_name": form.interviewer_name,
+        }
+
+    def _notification_changes(self, form, previous):
+        changes = []
+        if previous["status"] != form.status:
+            changes.append(f"Status pendaftaran: {form.status}")
+
+        selection_status = self._selection_status_value(form.selection_status)
+        if previous["selection_status"] != selection_status and selection_status:
+            changes.append(f"Hasil seleksi: {selection_status}")
+
+        if (
+            previous["interview_datetime"] != form.interview_datetime
+            or previous["interviewer_name"] != form.interviewer_name
+        ):
+            changes.append(
+                "Jadwal interview: "
+                f"{format_interview_datetime(form.interview_datetime)}; "
+                f"pewawancara: {form.interviewer_name or 'belum ditentukan'}"
+            )
+        return changes
+
+    def _add_notification_report(self, result, form, previous):
+        changes = self._notification_changes(form, previous)
+        if changes:
+            result["notifications"] = ApplicantNotificationService().notify_update(
+                form,
+                "Interview dan seleksi",
+                changes,
+            )
+
 
     def get_all_formdata(self):
 
@@ -85,6 +133,27 @@ class FormDataService(BaseService):
         user_role = get_jwt().get("role")
         cv_filename = None
         cv_file_data = None
+        raw_whatsapp_opt_in = data.get("whatsapp_notifications_opt_in", False)
+        if isinstance(raw_whatsapp_opt_in, bool):
+            whatsapp_notifications_opt_in = raw_whatsapp_opt_in
+        elif isinstance(raw_whatsapp_opt_in, str) and raw_whatsapp_opt_in.strip().lower() in {
+            "true",
+            "false",
+            "1",
+            "0",
+            "yes",
+            "no",
+            "on",
+            "off",
+        }:
+            whatsapp_notifications_opt_in = raw_whatsapp_opt_in.strip().lower() in {
+                "true",
+                "1",
+                "yes",
+                "on",
+            }
+        else:
+            return response(400, "Persetujuan notifikasi WhatsApp tidak valid.")
 
         if cv_file is not None:
             cv_filename, cv_file_data, upload_error = _read_cv_upload(cv_file)
@@ -188,6 +257,7 @@ class FormDataService(BaseService):
             cv_filename=cv_filename,
             cv_file_data=cv_file_data,
             esai_motivasi=data.get("esai_motivasi"),
+            whatsapp_notifications_opt_in=whatsapp_notifications_opt_in,
             timestamp=datetime.utcnow(),
             status="Pending",
             created_by=current_user_id
@@ -206,9 +276,9 @@ class FormDataService(BaseService):
     def get_formdata_by_id(self, form_id):
 
         form = self._get_by_id(form_id)
-
         if not form:
             return response(404, "FormData not found", None)
+        previous = self._snapshot_notification_fields(form)
 
         return response(200, "Success", form.to_dict())
 
@@ -225,6 +295,7 @@ class FormDataService(BaseService):
         if not form:
             return response(404, f"FormData ID {form_id} not found")
 
+        previous = self._snapshot_notification_fields(form)
         try:
             if "selection_status" in data:
                 data["selection_status"] = SelectionStatus(data["selection_status"])
@@ -234,9 +305,14 @@ class FormDataService(BaseService):
         if "interview_datetime" in data:
             form.interview_datetime = data["interview_datetime"]
 
+        data.pop("whatsapp_notifications_opt_in", None)
         data["updated_by"] = get_jwt_identity()
 
-        return super().update(form_id, data)
+        result, status_code = super().update(form_id, data)
+        if status_code == 200:
+            self.db.refresh(form)
+            self._add_notification_report(result, form, previous)
+        return result, status_code
 
     def update_pipeline_status(self, form_id, status):
         allowed_statuses = {
@@ -253,6 +329,7 @@ class FormDataService(BaseService):
         form = self._get_by_id(form_id)
         if not form:
             return response(404, f"FormData ID {form_id} not found")
+        previous = self._snapshot_notification_fields(form)
         if status == "Scheduled" and (
             not form.interview_datetime or not (form.interviewer_name or "").strip()
         ):
@@ -269,12 +346,19 @@ class FormDataService(BaseService):
         self.db.commit()
         self.db.refresh(form)
 
-        return response(200, "Pipeline status updated successfully", form.to_dict())
+        result, status_code = response(
+            200,
+            "Pipeline status updated successfully",
+            form.to_dict(),
+        )
+        self._add_notification_report(result, form, previous)
+        return result, status_code
 
     def schedule_interview(self, form_id, data):
         form = self._get_by_id(form_id)
         if not form:
             return response(404, f"FormData ID {form_id} not found")
+        previous = self._snapshot_notification_fields(form)
         if form.status.strip().lower() not in {"invited", "scheduled"}:
             return response(
                 409,
@@ -302,7 +386,42 @@ class FormDataService(BaseService):
         self.db.commit()
         self.db.refresh(form)
 
-        return response(200, "Interview scheduled successfully", form.to_dict())
+        result, status_code = response(
+            200,
+            "Interview scheduled successfully",
+            form.to_dict(),
+        )
+        self._add_notification_report(result, form, previous)
+        return result, status_code
+
+    def update_my_whatsapp_notification_preference(self, opted_in):
+        if type(opted_in) is not bool:
+            return response(
+                400,
+                "Persetujuan notifikasi WhatsApp harus bernilai true atau false.",
+            )
+
+        current_user_id = get_jwt_identity()
+        applications = (
+            self.db.query(FormData)
+            .filter(FormData.created_by == current_user_id)
+            .all()
+        )
+        if not applications:
+            return response(404, "Pendaftaran training course tidak ditemukan.")
+
+        for application in applications:
+            application.whatsapp_notifications_opt_in = opted_in
+        self.db.commit()
+
+        return response(
+            200,
+            "Preferensi notifikasi WhatsApp berhasil diperbarui.",
+            {
+                "whatsapp_notifications_opt_in": opted_in,
+                "updated_applications": len(applications),
+            },
+        )
 
     def get_formdata_list_filter(self, payload):
 

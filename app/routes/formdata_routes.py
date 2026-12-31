@@ -21,6 +21,26 @@ interview_schedule_schema = formdata_ns.model("InterviewScheduleRequest", {
     "interview_datetime": fields.DateTime(required=True),
     "interviewer_name": fields.String(required=True, min_length=1),
 })
+notification_channel_schema = formdata_ns.model("NotificationChannelResult", {
+    "status": fields.String(enum=[
+        "sent",
+        "not_configured",
+        "not_opted_in",
+        "no_recipient",
+        "invalid_recipient",
+        "failed",
+    ])
+})
+notification_report_schema = formdata_ns.model("ApplicantNotificationReport", {
+    "email": fields.Nested(notification_channel_schema),
+    "whatsapp": fields.Nested(notification_channel_schema),
+})
+formdata_update_response_schema = formdata_ns.inherit(
+    "FormDataUpdateResponse",
+    formdata_response_schema,
+    {"notifications": fields.Nested(notification_report_schema)},
+)
+notification_preferences_schema = FormDataSchema.notification_preferences_schema(formdata_ns)
 
 @formdata_ns.route("/")
 class FormDataList(Resource):
@@ -52,6 +72,21 @@ class MyFormDataList(Resource):
     def get(self):
         """Get scholarship applications created by the current applicant."""
         return formdata_svc.get_my_formdata()
+
+
+@formdata_ns.route("/my/notification-preferences")
+class MyFormDataNotificationPreferences(Resource):
+
+    @jwt_required()
+    @role_required("SCHOLARSHIP_APPLICANT")
+    @formdata_ns.doc(security="Bearer Auth")
+    @formdata_ns.expect(notification_preferences_schema, validate=True)
+    def patch(self):
+        """Update the applicant's consent for WhatsApp interview updates."""
+        payload = formdata_ns.payload or {}
+        return formdata_svc.update_my_whatsapp_notification_preference(
+            payload.get("whatsapp_notifications_opt_in")
+        )
 
 
 @formdata_ns.route("/create")
@@ -115,7 +150,7 @@ class FormDataDetail(Resource):
     @role_required("ADMIN", "FINANCE")
     @formdata_ns.doc(security="Bearer Auth")
     @formdata_ns.expect(formdata_post_schema) 
-    @formdata_ns.marshal_with(formdata_response_schema)
+    @formdata_ns.marshal_with(formdata_update_response_schema)
     def put(self, id):
         """Update selection status or interview"""
         return formdata_svc.update_selection(id, formdata_ns.payload)
@@ -135,7 +170,7 @@ class FormDataPipelineStatus(Resource):
     @role_required("ADMIN", "FINANCE", "BIZDEV", "HR", "OPERATION")
     @formdata_ns.doc(security="Bearer Auth")
     @formdata_ns.expect(formdata_pipeline_status_schema)
-    @formdata_ns.marshal_with(formdata_response_schema)
+    @formdata_ns.marshal_with(formdata_update_response_schema)
     def patch(self, id):
         """Update an applicant's dashboard pipeline status"""
         payload = formdata_ns.payload or {}
@@ -149,6 +184,7 @@ class FormDataInterviewSchedule(Resource):
     @role_required("ADMIN")
     @formdata_ns.doc(security="Bearer Auth")
     @formdata_ns.expect(interview_schedule_schema, validate=True)
+    @formdata_ns.marshal_with(formdata_update_response_schema)
     def put(self, id):
         """Set a required interviewer and date before shortlisting an applicant."""
         return formdata_svc.schedule_interview(id, formdata_ns.payload or {})
