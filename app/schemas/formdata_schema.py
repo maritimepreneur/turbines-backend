@@ -48,6 +48,7 @@ class FormDataSchema(BaseSchema):
                 "esai_motivasi": fields.String,
 
                 "is_email_sent": fields.Boolean,
+                "whatsapp_notifications_opt_in": fields.Boolean,
                 "interview_datetime": fields.DateTime,
                 "interviewer_name": fields.String,
 
@@ -94,6 +95,11 @@ class FormDataSchema(BaseSchema):
             "kewarganegaraan": fields.String(required=False),
             "status_pernikahan": fields.String(required=False),
             "email_aktif": fields.String(required=False),
+            "whatsapp_notifications_opt_in": fields.Boolean(
+                required=False,
+                default=False,
+                description="Applicant consent to receive WhatsApp interview updates",
+            ),
             "nomor_telepon": fields.String(required=False),
 
             "alamat_ktp": fields.String(required=True),
@@ -164,6 +170,12 @@ class FormDataSchema(BaseSchema):
                     "Done",
                 ]
             )
+        }, ordered=True)
+
+    @classmethod
+    def notification_preferences_schema(cls, namespace: Model):
+        return namespace.model("ApplicantNotificationPreferencesRequest", {
+            "whatsapp_notifications_opt_in": fields.Boolean(required=True)
         }, ordered=True)
 
     @classmethod
