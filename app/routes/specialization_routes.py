@@ -1,7 +1,8 @@
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, abort
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from flask import request
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 from app.database import db
 from app.services.specialization_service import SpecializationService
 from app.schemas.specialization_schema import SpecializationSchema
@@ -49,7 +50,10 @@ class SpecializationCreate(Resource):
     @specialization_ns.marshal_with(specialization_response_schema)
     def post(self):
         """Create a new specialization"""
-        return specialization_svc.create_specialization(specialization_ns.payload)
+        data = specialization_ns.payload or {}
+        if "price" in data:
+            abort(400, message="Atur harga melalui endpoint harga specialization")
+        return specialization_svc.create_specialization(data)
 
 @specialization_ns.route("/<int:id>")
 class SpecializationDetail(Resource):
@@ -68,7 +72,10 @@ class SpecializationDetail(Resource):
     @specialization_ns.marshal_with(specialization_response_schema)
     def put(self, id):
         """Update specialization detail"""
-        return specialization_svc.update_specialization(id, specialization_ns.payload)
+        data = specialization_ns.payload or {}
+        if "price" in data:
+            abort(400, message="Atur harga melalui endpoint harga specialization")
+        return specialization_svc.update_specialization(id, data)
     
     @jwt_required()
     @role_required("ADMIN")
@@ -76,6 +83,63 @@ class SpecializationDetail(Resource):
     def delete(self, id):
         """Delete a specialization"""
         return specialization_svc.delete_specialization(id)
+
+
+@specialization_ns.route("/<int:id>/price")
+class SpecializationPrice(Resource):
+    @jwt_required()
+    @role_required("ADMIN", "FINANCE")
+    def get(self, id):
+        specialization = db.session.query(Specialization).get(id)
+        if not specialization:
+            return {"code": 404, "message": "Specialization tidak ditemukan"}, 404
+        return {
+            "code": 200,
+            "message": "Harga specialization berhasil dimuat",
+            "data": {"specialization_id": specialization.id, "price": float(specialization.price) if specialization.price is not None else None},
+        }, 200
+
+    @jwt_required()
+    @role_required("ADMIN", "FINANCE")
+    def put(self, id):
+        specialization = db.session.query(Specialization).get(id)
+        if not specialization:
+            return {"code": 404, "message": "Specialization tidak ditemukan"}, 404
+
+        data = request.get_json(silent=True) or {}
+        raw_price = data.get("price")
+        try:
+            price = Decimal(str(raw_price))
+        except (InvalidOperation, TypeError, ValueError):
+            return {"code": 400, "message": "Harga harus berupa angka yang valid"}, 400
+        if not price.is_finite() or price <= 0 or price > Decimal("999999999999.99"):
+            return {"code": 400, "message": "Harga harus lebih dari 0 dan tidak melebihi 999999999999.99"}, 400
+        if price.as_tuple().exponent < -2:
+            return {"code": 400, "message": "Harga maksimal memiliki 2 angka desimal"}, 400
+
+        specialization.price = price
+        specialization.updated_by = int(get_jwt_identity())
+        db.session.commit()
+        return {
+            "code": 200,
+            "message": "Harga specialization berhasil disimpan",
+            "data": {"specialization_id": specialization.id, "price": float(specialization.price)},
+        }, 200
+
+    @jwt_required()
+    @role_required("ADMIN", "FINANCE")
+    def delete(self, id):
+        specialization = db.session.query(Specialization).get(id)
+        if not specialization:
+            return {"code": 404, "message": "Specialization tidak ditemukan"}, 404
+        specialization.price = None
+        specialization.updated_by = int(get_jwt_identity())
+        db.session.commit()
+        return {
+            "code": 200,
+            "message": "Harga specialization berhasil dihapus",
+            "data": {"specialization_id": specialization.id, "price": None},
+        }, 200
 
 
 @specialization_ns.route("/register")
