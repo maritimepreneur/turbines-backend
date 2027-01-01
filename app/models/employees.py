@@ -45,11 +45,11 @@ class Employee(db.Model, Meta):
     id = Column(Integer, primary_key=True, autoincrement=True)
 
     full_name = Column(String, nullable=False)
-    nickname = Column(String, nullable=False)
-    residence_address = Column(String, nullable=False)
-    permanent_address = Column(String, nullable=False)
-    birth_place = Column(String, nullable=False)
-    birth_date = Column(Date, nullable=False)
+    nickname = Column(String, nullable=True)
+    residence_address = Column(String, nullable=True)
+    permanent_address = Column(String, nullable=True)
+    birth_place = Column(String, nullable=True)
+    birth_date = Column(Date, nullable=True)
     gender = Column(
         SQLEnum(EmployeeGender, name="employee_gender_enum"),
         nullable=True,
@@ -57,23 +57,23 @@ class Employee(db.Model, Meta):
     religion = Column(
         SQLEnum(Religion, name="employee_religion_enum"),
         default=Religion.OTHER,
-        nullable=False
+        nullable=True
     )
     blood_type = Column(
         SQLEnum(BloodType, name="employee_blood_enum"),
-        nullable=False
+        nullable=True
     )
-    nationality = Column(String, nullable=False)
+    nationality = Column(String, nullable=True)
     marital_status = Column(
         SQLEnum(MaritalStatus, name="employee_marital_enum"),
         default=MaritalStatus.SINGLE,
         nullable=True
     )
-    ktp = Column(String, nullable=False)
+    ktp = Column(String, nullable=True)
     driving_license = Column(String, default="-", nullable=True)
     npwp = Column(String, default="-", nullable=True)
-    phone = Column(String, nullable=False)
-    whatsapp = Column(String, nullable=False)
+    phone = Column(String, nullable=True)
+    whatsapp = Column(String, nullable=True)
     email = Column(String, nullable=False)
     handphone = Column(String, nullable=False)
     employee_code = Column(String, nullable=False)

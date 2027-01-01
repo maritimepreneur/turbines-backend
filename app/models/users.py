@@ -15,6 +15,11 @@ class UserRole(Enum):
     OPERATION = "OPERATION"
     HR = "HR"
 
+class UserApprovalStatus(Enum):
+    PENDING = "PENDING"
+    ACTIVE = "ACTIVE"
+    REJECTED = "REJECTED"
+
 class User(db.Model):
     __tablename__ = "users"
 
@@ -27,6 +32,11 @@ class User(db.Model):
         SQLEnum(UserRole, name="user_role_enum"),
         default=UserRole.USER,
         nullable=False
+    )
+    approval_status = Column(
+        SQLEnum(UserApprovalStatus, name="user_approval_status_enum"),
+        default=UserApprovalStatus.ACTIVE,
+        nullable=False,
     )
     created_at = Column(
         DateTime,
@@ -53,5 +63,6 @@ class User(db.Model):
             "username": self.username,
             "email": self.email,
             "role": self.role.value if self.role else None,
+            "approval_status": self.approval_status.value if self.approval_status else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }

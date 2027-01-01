@@ -12,9 +12,26 @@ class AuthSchema(BaseSchema):
             "confirm_password": fields.String(required=True, description="Confirm password"),
             "role": fields.String(
                 required=True,
-                enum=["SCHOLARSHIP_APPLICANT"],
-                description="Public signup only supports scholarship applicants",
+                enum=["SCHOLARSHIP_APPLICANT", "EMPLOYEE"],
+                description="Public signup account type",
             ),
+            "account_type": fields.String(enum=["PARTICIPANT", "EMPLOYEE"]),
+            "full_name": fields.String,
+            "nickname": fields.String,
+            "handphone": fields.String,
+            "gender": fields.String(enum=["MALE", "FEMALE"]),
+            "division": fields.String,
+            "birth_place": fields.String,
+            "birth_date": fields.String,
+            "blood_type": fields.String,
+            "religion": fields.String,
+            "nationality": fields.String,
+            "marital_status": fields.String,
+            "ktp": fields.String,
+            "npwp": fields.String,
+            "driving_license": fields.String,
+            "residence_address": fields.String,
+            "permanent_address": fields.String,
         })
     
     @classmethod
@@ -41,6 +58,7 @@ class AuthSchema(BaseSchema):
             "username": fields.String,
             "email": fields.String,
             "role": fields.String,
+            "approval_status": fields.String,
             "gender": fields.String,
             "img_url": fields.String,
             "created_at": fields.String
@@ -59,6 +77,7 @@ class AuthSchema(BaseSchema):
             "username": fields.String,
             "email": fields.String,
             "role": fields.String,
+            "approval_status": fields.String,
             "gender": fields.String,
             "img_url": fields.String,
             "created_at": fields.String
