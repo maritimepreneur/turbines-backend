@@ -12,7 +12,7 @@ from app.models.users import User, UserRole, UserApprovalStatus
 from app.models.employees import EmployeeGender, Religion, BloodType, MaritalStatus, EmployeeStatus
 from datetime import date
 from app.services.base_service import BaseService
-from app.utils import response
+from app.utils import response, effective_permissions
 
 class AuthService(BaseService):
     def __init__(self, db: Session):
@@ -202,7 +202,8 @@ class AuthService(BaseService):
             
             additional_claims = {
                 "role": user.role.value if hasattr(user.role, "value") else user.role,
-                "username": user.username
+                "username": user.username,
+                "permissions": effective_permissions(user),
             }
             
             access_token = create_access_token(
@@ -263,6 +264,8 @@ class AuthService(BaseService):
     def refresh_token(self, user_id: str, claims: Dict[str, Any]):
         """ Refresh access token """
         try:
+            user = self.db.query(User).get(int(user_id))
+            serialized = self._serialize_user(user) if user else None
             additional_claims = {
                 "role": claims.get("role"),
                 "username": claims.get("username")
@@ -275,7 +278,8 @@ class AuthService(BaseService):
             )
             
             return response(200, "Token refreshed successfully", {
-                "access_token": access_token
+                "access_token": access_token,
+                "user": serialized,
             })
             
         except Exception as e:
@@ -283,10 +287,17 @@ class AuthService(BaseService):
     
     def validate_token(self, user_id: int, claims: Dict[str, Any]):
         """ Validate current token """
+        user = self.db.query(User).get(user_id)
         return response(200, "Token is valid", {
             "user_id": user_id,
             "username": claims.get("username"),
-            "role": claims.get("role")
+            "role": claims.get("role"),
+            "permissions": effective_permissions(user) if user else [],
+            "custom_role": (
+                {"id": user.custom_role.id, "name": user.custom_role.name}
+                if user and user.custom_role
+                else None
+            ),
         })
 
     def get_pending_employee_accounts(self):
@@ -301,10 +312,18 @@ class AuthService(BaseService):
             for user in users
         ])
 
-    def approve_employee_account(self, user_id: int):
+    def approve_employee_account(self, user_id: int, custom_role_id=None):
         user = self.db.query(User).get(user_id)
         if not user or user.role != UserRole.EMPLOYEE:
             return response(404, "Pending employee account not found")
+        if custom_role_id is not None:
+            from app.models.custom_roles import CustomRole
+            custom_role = self.db.query(CustomRole).get(int(custom_role_id))
+            if not custom_role:
+                return response(404, "Custom role not found")
+            if not custom_role.is_active:
+                return response(400, "Custom role is inactive")
+            user.custom_role_id = custom_role.id
         user.approval_status = UserApprovalStatus.ACTIVE
         self.db.commit()
         self.db.refresh(user)
@@ -352,5 +371,11 @@ class AuthService(BaseService):
             "approval_status": user.approval_status.value if hasattr(user.approval_status, "value") else user.approval_status,
             "gender": employee.gender.value if employee and employee.gender else None,
             "img_url": employee.img_url if employee and employee.img_url else None,
+            "permissions": effective_permissions(user),
+            "custom_role": (
+                {"id": user.custom_role.id, "name": user.custom_role.name}
+                if user.custom_role
+                else None
+            ),
             "created_at": user.created_at.isoformat() if user.created_at else None
         }
