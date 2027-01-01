@@ -3,6 +3,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from app.database import db
 from app.services.auth_service import AuthService
 from app.schemas.auth_schema import AuthSchema
+from app.utils import role_required
 
 auth_ns = Namespace("auth", description="Authentication Management")
 auth_svc = AuthService(db.session)
@@ -51,6 +52,27 @@ class ValidateToken(Resource):
         user_id = int(get_jwt_identity())
         claims = get_jwt()
         return auth_svc.validate_token(user_id, claims)
+
+@auth_ns.route("/employee-approvals")
+class EmployeeApprovalList(Resource):
+    @jwt_required()
+    @role_required("ADMIN", "HR")
+    def get(self):
+        return auth_svc.get_pending_employee_accounts()
+
+@auth_ns.route("/employee-approvals/<int:user_id>/approve")
+class EmployeeApproval(Resource):
+    @jwt_required()
+    @role_required("ADMIN")
+    def post(self, user_id):
+        return auth_svc.approve_employee_account(user_id)
+
+@auth_ns.route("/employee-approvals/<int:user_id>/reject")
+class EmployeeRejection(Resource):
+    @jwt_required()
+    @role_required("ADMIN")
+    def post(self, user_id):
+        return auth_svc.reject_employee_account(user_id)
     
 @auth_ns.route("/update-password")
 class UpdatePassword(Resource):

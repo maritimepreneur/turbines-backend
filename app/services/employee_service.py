@@ -12,7 +12,7 @@ from app.models.employees import (
     MaritalStatus,
     Religion,
 )
-from app.models.users import User, UserRole
+from app.models.users import User, UserRole, UserApprovalStatus
 from app.services.base_service import BaseService
 from app.utils import response
 
@@ -92,18 +92,7 @@ class EmployeeService(BaseService):
         """Create an employee record and its login account as one transaction."""
         required_fields = (
             "full_name",
-            "nickname",
-            "residence_address",
-            "permanent_address",
-            "birth_place",
-            "birth_date",
             "gender",
-            "religion",
-            "blood_type",
-            "nationality",
-            "ktp",
-            "phone",
-            "whatsapp",
             "email",
             "handphone",
             "division",
@@ -122,26 +111,35 @@ class EmployeeService(BaseService):
         ]
         if missing_fields:
             return response(400, f"Required employee fields are missing: {', '.join(missing_fields)}")
+        employee_data["nickname"] = (
+            str(data.get("nickname") or "").strip()
+            or employee_data["full_name"].split()[0]
+        )
 
         password = data.get("password")
         if not isinstance(password, str) or len(password) < 8:
             return response(400, "Password must be at least 8 characters long")
 
-        try:
-            employee_data["birth_date"] = datetime.strptime(
-                employee_data["birth_date"], "%Y-%m-%d"
-            ).date()
-        except ValueError:
-            return response(400, "Birth date must use YYYY-MM-DD format")
+        birth_date = data.get("birth_date")
+        if isinstance(birth_date, str) and birth_date.strip():
+            try:
+                employee_data["birth_date"] = datetime.strptime(
+                    birth_date.strip(), "%Y-%m-%d"
+                ).date()
+            except ValueError:
+                return response(400, "Birth date must use YYYY-MM-DD format")
 
-        enum_values = (
-            ("gender", EmployeeGender),
+        if employee_data["gender"] not in EmployeeGender.__members__:
+            return response(400, "Invalid gender")
+        for field, enum_type in (
             ("religion", Religion),
             ("blood_type", BloodType),
-        )
-        for field, enum_type in enum_values:
-            if employee_data[field] not in enum_type.__members__:
-                return response(400, f"Invalid {field.replace('_', ' ')}")
+        ):
+            value = data.get(field)
+            if isinstance(value, str) and value.strip():
+                employee_data[field] = value.strip()
+                if employee_data[field] not in enum_type.__members__:
+                    return response(400, f"Invalid {field.replace('_', ' ')}")
 
         account_role_name = data.get("account_role", "EMPLOYEE")
         if not isinstance(account_role_name, str) or account_role_name not in {
@@ -183,12 +181,14 @@ class EmployeeService(BaseService):
                 user.username = employee_code
                 user.email = email
                 user.role = account_role
+                user.approval_status = UserApprovalStatus.ACTIVE
                 user.set_password(password)
             else:
                 user = User(
                     username=employee_code,
                     email=email,
                     role=account_role,
+                    approval_status=UserApprovalStatus.ACTIVE,
                 )
                 user.set_password(password)
                 self.db.add(user)
