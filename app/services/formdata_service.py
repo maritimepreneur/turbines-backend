@@ -1,6 +1,6 @@
 import re
 from sqlalchemy.orm import Session
-from sqlalchemy import or_, desc, asc
+from sqlalchemy import or_, desc, asc, func
 from datetime import datetime
 from flask_jwt_extended import get_jwt, get_jwt_identity
 
@@ -208,6 +208,25 @@ class FormDataService(BaseService):
             if submitted_program not in allowed_programs:
                 return response(400, "Jalur beasiswa yang dipilih tidak tersedia.")
             data["pendaftaran"] = submitted_program
+
+            normalized_program = submitted_program.strip().lower()
+            is_foundation = "foundation" in normalized_program
+            if is_foundation:
+                applicant_email = str(data.get("email_aktif") or "").strip().lower()
+                already_registered = self.db.query(FormData).filter(
+                    FormData.created_by == int(current_user_id),
+                    FormData.pendaftaran.ilike("%foundation%"),
+                ).first()
+                if not already_registered and applicant_email:
+                    already_registered = self.db.query(FormData).filter(
+                        func.lower(FormData.email_aktif) == applicant_email,
+                        FormData.pendaftaran.ilike("%foundation%"),
+                    ).first()
+                if already_registered:
+                    return response(
+                        409,
+                        "Batas pendaftaran Foundation maksimal 1 kali per akun.",
+                    )
 
             if cv_file is None:
                 return response(400, "CV wajib diunggah.")

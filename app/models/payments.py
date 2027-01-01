@@ -30,7 +30,7 @@ class Payment(db.Model, Meta):
     )
 
     invoice = relationship("Invoice", back_populates="payments")
-    registration = relationship("Registration", back_populates="payments")
+    registration = relationship("Registration", back_populates="payments_entries")
 
     def to_dict(self):
         return {

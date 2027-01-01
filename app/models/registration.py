@@ -62,7 +62,7 @@ class Registration(db.Model, Meta):
     formdata = relationship("FormData", back_populates="registration")
     specialization = relationship("Specialization", back_populates="registration")
     scholarship = relationship("Scholarship", back_populates="registration")    
-    payments = relationship("Payment", back_populates="registration")
+    payments_entries = relationship("Payment", back_populates="registration")
     
     def to_dict(self):
         return {
@@ -70,9 +70,7 @@ class Registration(db.Model, Meta):
             "traning_course_level": self.training_course_level.value if self.training_course_level else None,
             "payment_type": self.payment_type.value if self.payment_type else None,
             "payment_status": self.payment_status.value if self.payment_status else None,
-            "payments": {
-                
-            },
+            "payments": self.payments or {},
             "due_date": self.due_date.isoformat() if self.due_date else None,
             "participant_code": self.participant_code,
             "formdata": {
