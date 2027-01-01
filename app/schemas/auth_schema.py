@@ -59,6 +59,11 @@ class AuthSchema(BaseSchema):
             "email": fields.String,
             "role": fields.String,
             "approval_status": fields.String,
+            "permissions": fields.List(fields.String),
+            "custom_role": fields.Nested(namespace.model("AuthCustomRole", {
+                "id": fields.Integer,
+                "name": fields.String,
+            })),
             "gender": fields.String,
             "img_url": fields.String,
             "created_at": fields.String
@@ -78,6 +83,11 @@ class AuthSchema(BaseSchema):
             "email": fields.String,
             "role": fields.String,
             "approval_status": fields.String,
+            "permissions": fields.List(fields.String),
+            "custom_role": fields.Nested(namespace.model("TokenAuthCustomRole", {
+                "id": fields.Integer,
+                "name": fields.String,
+            })),
             "gender": fields.String,
             "img_url": fields.String,
             "created_at": fields.String

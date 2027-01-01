@@ -194,6 +194,16 @@ class EmployeeService(BaseService):
                 self.db.add(user)
                 self.db.flush()
 
+            custom_role_id = data.get("custom_role_id")
+            if custom_role_id is not None:
+                from app.models.custom_roles import CustomRole
+                custom_role = self.db.query(CustomRole).get(int(custom_role_id))
+                if not custom_role:
+                    return response(404, "Custom role not found")
+                if not custom_role.is_active:
+                    return response(400, "Custom role is inactive")
+                user.custom_role_id = custom_role.id
+
             employee_data.update({
                 "employee_code": employee_code,
                 "employment_status": EmployeeStatus.ACTIVE,

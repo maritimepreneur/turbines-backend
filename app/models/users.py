@@ -1,5 +1,5 @@
 from enum import Enum
-from sqlalchemy import Column, Integer, String, DateTime, UniqueConstraint, Enum as SQLEnum
+from sqlalchemy import Column, Integer, String, DateTime, UniqueConstraint, ForeignKey, Enum as SQLEnum
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.database import db
@@ -38,6 +38,11 @@ class User(db.Model):
         default=UserApprovalStatus.ACTIVE,
         nullable=False,
     )
+    custom_role_id = Column(
+        Integer,
+        ForeignKey("custom_roles.id"),
+        nullable=True,
+    )
     created_at = Column(
         DateTime,
         server_default=func.now(),
@@ -56,6 +61,7 @@ class User(db.Model):
         return check_password_hash(self.password_hash, password)
     
     employee = relationship("Employee", back_populates="user", uselist=False)
+    custom_role = relationship("CustomRole", back_populates="users")
 
     def to_dict(self):
         return {

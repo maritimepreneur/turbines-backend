@@ -4,6 +4,7 @@ from app.database import db
 from app.services.auth_service import AuthService
 from app.schemas.auth_schema import AuthSchema
 from app.utils import role_required
+from flask import request
 
 auth_ns = Namespace("auth", description="Authentication Management")
 auth_svc = AuthService(db.session)
@@ -65,7 +66,11 @@ class EmployeeApproval(Resource):
     @jwt_required()
     @role_required("ADMIN")
     def post(self, user_id):
-        return auth_svc.approve_employee_account(user_id)
+        data = request.get_json(silent=True) or {}
+        return auth_svc.approve_employee_account(
+            user_id,
+            data.get("custom_role_id"),
+        )
 
 @auth_ns.route("/employee-approvals/<int:user_id>/reject")
 class EmployeeRejection(Resource):
