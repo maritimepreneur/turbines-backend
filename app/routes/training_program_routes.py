@@ -80,6 +80,11 @@ program_payload_model = training_program_ns.model(
         "selection_timeline": fields.List(fields.Nested(timeline_item_model), required=False),
         "training_timeline": fields.List(fields.Nested(timeline_item_model), required=False),
         "is_active": fields.Boolean(required=False),
+        "program_category": fields.String(required=False, enum=["FOUNDATION", "SPECIALIZATION"]),
+        "is_scholarship": fields.Boolean(required=False),
+        "acronym_title": fields.String(required=False),
+        "slug": fields.String(required=False),
+        "price": fields.Float(required=False),
     },
 )
 
@@ -139,6 +144,11 @@ class TrainingProgramCreate(Resource):
             selection_timeline=_normalize_timeline(data.get("selection_timeline")),
             training_timeline=_normalize_timeline(data.get("training_timeline")),
             is_active=bool(data.get("is_active", True)),
+            program_category=(data.get("program_category") or "").strip().upper() or None,
+            is_scholarship=bool(data.get("is_scholarship", False)),
+            acronym_title=(data.get("acronym_title") or "").strip() or None,
+            slug=(data.get("slug") or "").strip() or None,
+            price=data.get("price") if data.get("price") is not None else None,
             created_by=get_jwt_identity(),
         )
         db.session.add(row)
@@ -200,6 +210,13 @@ class TrainingProgramUpdate(Resource):
 
         if "is_active" in data:
             row.is_active = bool(data.get("is_active"))
+        for key in ("program_category", "acronym_title", "slug"):
+            if key in data:
+                setattr(row, key, (data.get(key) or "").strip() or None)
+        if "is_scholarship" in data:
+            row.is_scholarship = bool(data.get("is_scholarship"))
+        if "price" in data:
+            row.price = data.get("price")
 
         row.updated_by = get_jwt_identity()
         db.session.commit()

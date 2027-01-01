@@ -19,6 +19,11 @@ class SpecializationSchema(BaseSchema):
                 "name": fields.String,
                 "description": fields.String,
                 "code": fields.String,
+                "program_category": fields.String,
+                "is_scholarship": fields.Boolean,
+                "acronym_title": fields.String,
+                "slug": fields.String,
+                "price": fields.Float,
                 "meta": fields.Nested(meta_model)
             }))
         })
@@ -30,6 +35,11 @@ class SpecializationSchema(BaseSchema):
             "name": fields.String(required=True, description="Specialization name"),
             "description": fields.String(required=True, description="Specialization description"),
             "code": fields.String(required=True, description="Unique specialization code"),
+            "program_category": fields.String(required=False, enum=["SPECIALIZATION"]),
+            "is_scholarship": fields.Boolean(required=False),
+            "acronym_title": fields.String(required=False),
+            "slug": fields.String(required=False),
+            "price": fields.Float(required=False),
         })
 
     @classmethod

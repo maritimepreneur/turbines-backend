@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, Date, Integer, JSON, String, Text
+from sqlalchemy import Boolean, Column, Date, Integer, JSON, Numeric, String, Text
 
 from app.database import db
 from app.models.meta.meta import Meta
@@ -27,6 +27,11 @@ class TrainingProgram(db.Model, Meta):
     selection_timeline = Column(JSON, nullable=True)
     training_timeline = Column(JSON, nullable=True)
     is_active = Column(Boolean, nullable=False, default=True)
+    program_category = Column(String, nullable=True)
+    is_scholarship = Column(Boolean, nullable=False, default=False)
+    acronym_title = Column(String, nullable=True)
+    slug = Column(String, nullable=True, unique=True)
+    price = Column(Numeric(14, 2), nullable=True)
 
     def to_dict(self):
         return {
@@ -50,4 +55,9 @@ class TrainingProgram(db.Model, Meta):
             "selection_timeline": self.selection_timeline if self.selection_timeline is not None else [],
             "training_timeline": self.training_timeline if self.training_timeline is not None else [],
             "is_active": bool(self.is_active),
+            "program_category": self.program_category,
+            "is_scholarship": bool(self.is_scholarship),
+            "acronym_title": self.acronym_title,
+            "slug": self.slug,
+            "price": float(self.price) if self.price is not None else 0,
         }

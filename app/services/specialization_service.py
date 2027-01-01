@@ -10,7 +10,27 @@ class SpecializationService(BaseService):
     
     def get_all_specializations(self):
         try:
-            specializations = self.db.query(Specialization).all()
+            official_slugs = [
+                "blue-business-development",
+                "blue-carbon",
+                "blue-community-development",
+                "blue-circular-economy",
+                "blue-data-intelligence",
+                "blue-energy",
+                "blue-farming",
+                "blue-finance",
+                "blue-food",
+                "blue-port",
+                "blue-shipping",
+                "blue-tourism",
+            ]
+            specializations = (
+                self.db.query(Specialization)
+                .filter(Specialization.program_category == "SPECIALIZATION")
+                .filter(Specialization.slug.in_(official_slugs))
+                .order_by(Specialization.id.asc())
+                .all()
+            )
             data = [spec.to_dict() for spec in specializations]
             return response(200, "Action Success", data)
         except Exception as e:
