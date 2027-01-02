@@ -2,10 +2,7 @@ import json
 import logging
 import os
 import re
-import smtplib
 from datetime import timezone
-from email.message import EmailMessage
-from email.utils import parseaddr
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -13,13 +10,6 @@ from zoneinfo import ZoneInfo
 
 
 logger = logging.getLogger(__name__)
-
-
-def _env_bool(name, default):
-    value = os.getenv(name)
-    if value is None:
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def format_interview_datetime(value):
@@ -68,76 +58,16 @@ def _normalize_whatsapp_number(value):
 
 
 class ApplicantNotificationService:
-    def notify_update(self, applicant, event_label, changes):
-        details = "\n".join(f"- {change}" for change in changes)
-        email_body = (
-            f"Halo {applicant.nama_lengkap},\n\n"
-            f"Ada pembaruan terkait pendaftaran training course Anda ({event_label}):\n"
-            f"{details}\n\n"
-            "Silakan cek atau login kembali ke akun Turbines Anda untuk informasi lebih lanjut."
-        )
+    def notify_update(self, applicant, event_label, changes, email_report=None):
         whatsapp_body = (
             f"{event_label}: {'; '.join(changes)}. "
             "Silakan cek atau login kembali ke akun Turbines Anda untuk informasi lebih lanjut."
         )
 
         return {
-            "email": self._send_email(
-                applicant,
-                f"Pembaruan pendaftaran training course - {event_label}",
-                email_body,
-            ),
+            "email": email_report or {"status": "not_required"},
             "whatsapp": self._send_whatsapp(applicant, whatsapp_body),
         }
-
-    def _send_email(self, applicant, subject, body):
-        recipient = (applicant.email_aktif or "").strip()
-        if not recipient:
-            return {"status": "no_recipient"}
-        parsed_recipient = parseaddr(recipient)[1]
-        if (
-            not parsed_recipient
-            or parsed_recipient != recipient
-            or any(character.isspace() for character in recipient)
-        ):
-            return {"status": "invalid_recipient"}
-
-        host = os.getenv("SMTP_HOST", "").strip()
-        sender = os.getenv("SMTP_FROM_EMAIL", "").strip()
-        if not host or not sender:
-            return {"status": "not_configured"}
-
-        try:
-            message = EmailMessage()
-            message["Subject"] = subject
-            message["From"] = sender
-            message["To"] = recipient
-            message.set_content(body)
-            port = int(os.getenv("SMTP_PORT", "587"))
-            use_ssl = _env_bool("SMTP_USE_SSL", False)
-            use_tls = _env_bool("SMTP_USE_TLS", not use_ssl)
-            client_type = smtplib.SMTP_SSL if use_ssl else smtplib.SMTP
-            with client_type(host, port, timeout=10) as client:
-                if use_tls and not use_ssl:
-                    client.starttls()
-                username = os.getenv("SMTP_USERNAME", "").strip()
-                password = os.getenv("SMTP_PASSWORD", "")
-                if username:
-                    client.login(username, password)
-                refused_recipients = client.send_message(message)
-            if refused_recipients:
-                logger.error(
-                    "SMTP rejected applicant email for applicant_id=%s",
-                    applicant.id,
-                )
-                return {"status": "failed"}
-            return {"status": "sent"}
-        except (OSError, smtplib.SMTPException, ValueError):
-            logger.exception(
-                "Applicant email notification failed for applicant_id=%s",
-                applicant.id,
-            )
-            return {"status": "failed"}
 
     def _send_whatsapp(self, applicant, body):
         if not applicant.whatsapp_notifications_opt_in:

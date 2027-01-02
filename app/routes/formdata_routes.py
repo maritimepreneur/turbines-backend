@@ -1,8 +1,12 @@
 from flask import request, send_file
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required
+from sqlalchemy import func
 from io import BytesIO
 from app.database import db
+from app.models.email_log import EmailLog
+from app.models.formdata import FormData
+from app.services.email_service import EmailService
 from app.services.formdata_service import FormDataService, MAX_CV_SIZE_BYTES
 from app.schemas.formdata_schema import FormDataSchema
 from app.utils import response, role_required
@@ -29,6 +33,7 @@ notification_channel_schema = formdata_ns.model("NotificationChannelResult", {
         "no_recipient",
         "invalid_recipient",
         "failed",
+        "not_required",
     ])
 })
 notification_report_schema = formdata_ns.model("ApplicantNotificationReport", {
@@ -188,3 +193,88 @@ class FormDataInterviewSchedule(Resource):
     def put(self, id):
         """Set a required interviewer and date before shortlisting an applicant."""
         return formdata_svc.schedule_interview(id, formdata_ns.payload or {})
+
+
+@formdata_ns.route("/email-failures")
+class FormDataEmailFailures(Resource):
+    @jwt_required()
+    @role_required("ADMIN")
+    def get(self):
+        latest_log_ids = (
+            db.session.query(func.max(EmailLog.id).label("id"))
+            .filter(
+                EmailLog.event_type.like("FOUNDATION_%"),
+                EmailLog.reference_id.isnot(None),
+            )
+            .group_by(EmailLog.event_type, EmailLog.reference_id)
+            .subquery()
+        )
+        rows = (
+            db.session.query(EmailLog, FormData)
+            .join(latest_log_ids, EmailLog.id == latest_log_ids.c.id)
+            .join(FormData, FormData.id == EmailLog.reference_id)
+            .filter(EmailLog.status == "FAILED")
+            .order_by(EmailLog.id.desc())
+            .limit(100)
+            .all()
+        )
+        return {
+            "code": 200,
+            "message": "Gagal mengirim email Foundation terbaru",
+            "data": [
+                {
+                    "log_id": log.id,
+                    "formdata_id": form.id,
+                    "event_type": log.event_type,
+                    "recipient_email": log.recipient_email,
+                    "subject": log.subject,
+                    "error_message": log.error_message,
+                    "created_at": log.created_at.isoformat() if log.created_at else None,
+                    "applicant_name": form.nama_lengkap,
+                }
+                for log, form in rows
+            ],
+        }, 200
+
+
+@formdata_ns.route("/<int:id>/resend-email")
+class FormDataResendEmail(Resource):
+    @jwt_required()
+    @role_required("ADMIN")
+    def post(self, id):
+        event_type = (request.get_json(silent=True) or {}).get("event_type")
+        allowed_events = {
+            "FOUNDATION_REGISTERED",
+            "FOUNDATION_INVITED",
+            "FOUNDATION_SCHEDULED",
+            "FOUNDATION_ELIGIBLE",
+            "FOUNDATION_INELIGIBLE",
+        }
+        if event_type not in allowed_events:
+            return {"code": 400, "message": "Tahap email Foundation tidak valid"}, 400
+
+        applicant = db.session.query(FormData).get(id)
+        if not applicant:
+            return {"code": 404, "message": "Pendaftar Foundation tidak ditemukan"}, 404
+
+        latest_log = (
+            db.session.query(EmailLog)
+            .filter(
+                EmailLog.reference_id == id,
+                EmailLog.event_type == event_type,
+            )
+            .order_by(EmailLog.id.desc())
+            .first()
+        )
+        if not latest_log or latest_log.status != "FAILED":
+            return {
+                "code": 409,
+                "message": "Tidak ada kegagalan email terbaru untuk tahap tersebut.",
+            }, 409
+
+        report = EmailService(db.session).send_foundation_event(applicant, event_type)
+        return {
+            "code": 200,
+            "message": "Percobaan kirim ulang email selesai",
+            "data": {"event_type": event_type, **report},
+        }, 200
