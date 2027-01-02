@@ -14,6 +14,7 @@ from app.models.registration import (
     TraningCourseLevel,
 )
 from app.models.specialization import Specialization
+from app.services.email_service import EmailService
 
 specialization_ns = Namespace("specializations", description="Specialization Management")
 specialization_svc = SpecializationService(db.session)
@@ -190,8 +191,12 @@ class SpecializationRegistration(Resource):
             training_course_level=TraningCourseLevel.SPC,
             payment_type=RegistrationPaymentType.FULL,
             payment_status=RegistrationPaymentStatus.PENDING,
-            payments={"participant_name": participant_name, "participant_email": participant_email,
-                      "participant_phone": participant_phone},
+            payments={
+                "participant_name": participant_name,
+                "participant_email": participant_email,
+                "participant_phone": participant_phone,
+                "amount": str(specialization.price),
+            },
             due_date=date.today() + timedelta(days=7),
             participant_code=participant_code,
             specialization_id=specialization.id,
@@ -200,6 +205,10 @@ class SpecializationRegistration(Resource):
         db.session.add(registration)
         db.session.commit()
         db.session.refresh(registration)
+        email_report = EmailService(db.session).send_specialization_event(
+            registration,
+            "SPECIALIZATION_REGISTERED",
+        )
         return {
             "code": 201,
             "message": "Pendaftaran specialization berhasil dicatat",
@@ -210,6 +219,7 @@ class SpecializationRegistration(Resource):
                 "price": float(specialization.price or 0),
                 "specialization": specialization.to_dict(),
                 "due_date": registration.due_date.isoformat(),
+                "notification": email_report,
             },
         }, 201
 
@@ -263,10 +273,17 @@ class SpecializationRegistrationPay(Resource):
         registration = db.session.query(Registration).get(registration_id)
         if not registration:
             return {"code": 404, "message": "Pendaftaran tidak ditemukan"}, 404
+        was_paid = registration.payment_status == RegistrationPaymentStatus.PAID
         registration.payment_status = RegistrationPaymentStatus.PAID
         registration.updated_by = int(get_jwt_identity())
         db.session.commit()
         db.session.refresh(registration)
+        email_report = None
+        if not was_paid:
+            email_report = EmailService(db.session).send_specialization_event(
+                registration,
+                "SPECIALIZATION_PAID",
+            )
         return {
             "code": 200,
             "message": "Pembayaran specialization diverifikasi lunas",
@@ -274,5 +291,6 @@ class SpecializationRegistrationPay(Resource):
                 "id": registration.id,
                 "participant_code": registration.participant_code,
                 "payment_status": "Paid",
+                "notification": email_report,
             },
         }, 200

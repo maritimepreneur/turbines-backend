@@ -12,6 +12,7 @@ from app.models.users import User, UserRole, UserApprovalStatus
 from app.models.employees import EmployeeGender, Religion, BloodType, MaritalStatus, EmployeeStatus
 from datetime import date
 from app.services.base_service import BaseService
+from app.services.email_service import EmailService
 from app.utils import response, effective_permissions
 
 class AuthService(BaseService):
@@ -316,6 +317,7 @@ class AuthService(BaseService):
         user = self.db.query(User).get(user_id)
         if not user or user.role != UserRole.EMPLOYEE:
             return response(404, "Pending employee account not found")
+        was_pending = user.approval_status == UserApprovalStatus.PENDING
         if custom_role_id is not None:
             from app.models.custom_roles import CustomRole
             custom_role = self.db.query(CustomRole).get(int(custom_role_id))
@@ -327,15 +329,20 @@ class AuthService(BaseService):
         user.approval_status = UserApprovalStatus.ACTIVE
         self.db.commit()
         self.db.refresh(user)
+        if was_pending:
+            EmailService(self.db).send_employee_approval_event(user, approved=True)
         return response(200, "Employee account approved", self._serialize_user(user))
 
     def reject_employee_account(self, user_id: int):
         user = self.db.query(User).get(user_id)
         if not user or user.role != UserRole.EMPLOYEE:
             return response(404, "Pending employee account not found")
+        was_pending = user.approval_status == UserApprovalStatus.PENDING
         user.approval_status = UserApprovalStatus.REJECTED
         self.db.commit()
         self.db.refresh(user)
+        if was_pending:
+            EmailService(self.db).send_employee_approval_event(user, approved=False)
         return response(200, "Employee account rejected", self._serialize_user(user))
     
     def _authenticate_user(self, identifier: str, password: str) -> Optional[User]:

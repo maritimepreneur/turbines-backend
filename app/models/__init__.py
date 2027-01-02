@@ -32,3 +32,4 @@ from .format_emails import FormatEmail
 from .teams import Team, TeamMember
 from .training_batch import TrainingBatch
 from .training_program import TrainingProgram
+from .email_log import EmailLog

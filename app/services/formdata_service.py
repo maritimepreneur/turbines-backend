@@ -13,6 +13,7 @@ from app.services.applicant_notification_service import (
     ApplicantNotificationService,
     format_interview_datetime,
 )
+from app.services.email_service import EmailService
 from app.services.base_service import BaseService
 from app.utils import response
 
@@ -90,11 +91,56 @@ class FormDataService(BaseService):
     def _add_notification_report(self, result, form, previous):
         changes = self._notification_changes(form, previous)
         if changes:
+            email_report = {"status": "not_required"}
+            event_type = self._foundation_event_type(form, previous)
+            if event_type:
+                email_report = EmailService(self.db).send_foundation_event(
+                    form,
+                    event_type,
+                )
             result["notifications"] = ApplicantNotificationService().notify_update(
                 form,
                 "Interview dan seleksi",
                 changes,
+                email_report=email_report,
             )
+
+    @staticmethod
+    def _foundation_event_type(form, previous):
+        if "foundation" not in (getattr(form, "pendaftaran", "") or "").strip().lower():
+            return None
+
+        old_status = (previous["status"] or "").strip().lower()
+        new_status = (form.status or "").strip().lower()
+        old_selection = (previous["selection_status"] or "").strip().lower()
+        new_selection = FormDataService._selection_status_value(form.selection_status)
+        new_selection = (new_selection or "").strip().lower()
+
+        if new_status == "invited" and old_status != "invited":
+            return "FOUNDATION_INVITED"
+        schedule_changed = (
+            previous["interview_datetime"] != form.interview_datetime
+            or previous["interviewer_name"] != form.interviewer_name
+        )
+        if new_status == "scheduled" and (
+            old_status != "scheduled" or schedule_changed
+        ):
+            return "FOUNDATION_SCHEDULED"
+        if (
+            (new_status in {"eligible", "done"} or new_selection == "eligible")
+            and not (
+                old_status in {"eligible", "done"}
+                or old_selection == "eligible"
+            )
+        ):
+            return "FOUNDATION_ELIGIBLE"
+        if (
+            (new_status == "ineligible" or new_selection == "ineligible")
+            and old_status != "ineligible"
+            and old_selection != "ineligible"
+        ):
+            return "FOUNDATION_INELIGIBLE"
+        return None
 
 
     def get_all_formdata(self):
@@ -284,6 +330,12 @@ class FormDataService(BaseService):
 
         self.db.add(new_form)
         self.db.commit()
+        self.db.refresh(new_form)
+        if "foundation" in (new_form.pendaftaran or "").strip().lower():
+            EmailService(self.db).send_foundation_event(
+                new_form,
+                "FOUNDATION_REGISTERED",
+            )
 
         return {
             "message": "Form Data created successfully",
